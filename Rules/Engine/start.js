@@ -24,7 +24,9 @@ const getRules = (ruleRegistry = RuleRegistry_1.instance, engine = Engine_1.inst
             check: (topologyId) => {
                 const earth = engine.option('earth', false);
                 // A string names which Earth, as its world records it (`World#generatorId()`).
-                if (typeof earth === 'string' && !(0, EarthMap_1.isEarthGeneratorId)(earth)) {
+                if (typeof earth === 'string' &&
+                    earth !== '' &&
+                    !(0, EarthMap_1.isEarthGeneratorId)(earth)) {
                     throw new Error(`start: the 'earth' option '${earth}' isn't one of the Earths (${EarthMap_1.earthGeneratorIds
                         .map((id) => `'${id}'`)
                         .join(', ')}).`);

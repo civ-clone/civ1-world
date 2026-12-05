@@ -142,17 +142,19 @@ describe('player:pick-start-tile', (): void => {
           new LandMassRegistry()
         ).build(),
         [startTile, other] = earthStartTileRegistryInstance.entries(),
-        // A civilization with no start on this map, and another with its own: the first falls back to the picker,
-        //  away from the second's.
+        // A civilization with no start on this map, which falls back to the picker.
         withoutStart = new EarthStartTile(startTile.civilizationType(), {}),
-        withStart = new EarthStartTile(
-          other.civilizationType(),
-          (other as EarthStartTile).startTiles()
-        ),
-        otherStart = withStart.startTileForMap(world),
-        registry = new EarthStartTileRegistry();
+        pick = (registry: EarthStartTileRegistry): Tile => {
+          const rules = new RuleRegistry(),
+            player = new Player(new RuleRegistry()),
+            CivilizationType = startTile.civilizationType();
 
-      registry.register(withoutStart, withStart);
+          player.setCivilization(new CivilizationType());
+          rules.register(...pickStartTile(registry, new Engine(), () => 0));
+
+          return rules.process(PickStartTile, world, player, [])[0];
+        },
+        alone = new EarthStartTileRegistry();
 
       expect(isEarth(world)).true;
       expect(pickOn(world, new Engine())).equal(
@@ -160,18 +162,26 @@ describe('player:pick-start-tile', (): void => {
       );
       expect(withoutStart.startTileForMapOrNull(world)).null;
 
-      const rules = new RuleRegistry(),
-        player = new Player(new RuleRegistry()),
-        CivilizationType = startTile.civilizationType();
+      alone.register(withoutStart);
 
-      player.setCivilization(new CivilizationType());
-      rules.register(...pickStartTile(registry, new Engine(), () => 0));
+      // Where it starts with no one else on the map: give another civilization its start there, and it must start
+      //  away from it.
+      const unconstrained = pick(alone),
+        withOther = new EarthStartTile(other.civilizationType(), {
+          'hex-odd-r/earth-civ5/80x52': {
+            x: unconstrained.x(),
+            y: unconstrained.y(),
+          },
+        }),
+        both = new EarthStartTileRegistry();
 
-      const [tile] = rules.process(PickStartTile, world, player, []);
+      both.register(withoutStart, withOther);
 
-      expect(tile).instanceOf(Tile);
+      const tile = pick(both);
+
+      expect(unconstrained.isLand()).true;
       expect(tile.isLand()).true;
-      expect(civ1Distance(tile, otherStart)).greaterThan(4);
+      expect(civ1Distance(tile, unconstrained)).greaterThan(4);
     });
 
     it("doesn't treat a world as the Earth for the option alone", async (): Promise<void> => {

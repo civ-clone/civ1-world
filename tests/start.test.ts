@@ -207,7 +207,9 @@ describe('engine:start', (): void => {
       ['earth-civ5', 'earth-civ5'],
     ] as const
   ).forEach(([earth, generatorId]) =>
-    it(`should build the '${generatorId}' Earth on the hexagonal grid at the size of the map it picks`, async (): Promise<void> => {
+    it(`should build the '${generatorId}' Earth on the hexagonal grid for earth: ${JSON.stringify(
+      earth
+    )}, at the size of the map it picks`, async (): Promise<void> => {
       // 80 x 50 has no hexagonal map of its own, so it falls back to Standard, 80 x 52.
       const { built, run } = setUp(
         { earth, height: 50, width: 80, topologyId: 'hex-odd-r' },

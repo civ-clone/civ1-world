@@ -41,7 +41,11 @@ export const getRules = (
           const earth = engine.option('earth', false);
 
           // A string names which Earth, as its world records it (`World#generatorId()`).
-          if (typeof earth === 'string' && !isEarthGeneratorId(earth)) {
+          if (
+            typeof earth === 'string' &&
+            earth !== '' &&
+            !isEarthGeneratorId(earth)
+          ) {
             throw new Error(
               `start: the 'earth' option '${earth}' isn't one of the Earths (${earthGeneratorIds
                 .map((id) => `'${id}'`)
