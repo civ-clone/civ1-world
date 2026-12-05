@@ -5,6 +5,7 @@ const EarthStartTileRegistry_1 = require("@civ-clone/civ1-earth-generator/EarthS
 const Engine_1 = require("@civ-clone/core-engine/Engine");
 const Yields_1 = require("../../Yields");
 const Terrains_1 = require("../../Terrains");
+const EarthStartTile_1 = require("@civ-clone/civ1-earth-generator/EarthStartTile");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const PickStartTile_1 = require("@civ-clone/core-world-generator/Rules/PickStartTile");
 const StartTilePicker_1 = require("@civ-clone/base-world-start/lib/StartTilePicker");
@@ -35,9 +36,16 @@ const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, en
             catch (e) {
                 // TODO: The Civilization isn't registered, this might pose problems if the random selection are fixed start
                 //  tiles, ideally we'd defer this selection until other `Player`s have picked.
+                // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
                 usedStartSquares.push(...earthStartTileRegistry
                     .entries()
-                    .map((startTile) => startTile.startTileForMap(world)));
+                    .map((startTile) => startTile instanceof EarthStartTile_1.default
+                    ? startTile.startTileForMapOrNull(world)
+                    : // Another kind knows only the square map's start.
+                        world.topologyId() === 'square'
+                            ? startTile.startTileForMap(world)
+                            : null)
+                    .filter((tile) => tile !== null));
             }
         }
         return picker.pick(world, usedStartSquares, engine, randomNumberGenerator);

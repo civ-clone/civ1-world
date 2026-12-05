@@ -1,5 +1,7 @@
 import { Grassland, Ocean } from '../Terrains';
-import Earth from '@civ-clone/civ1-earth-generator/Earth';
+import Earth, { Civ5Earth } from '@civ-clone/civ1-earth-generator/Earth';
+import EarthStartTile from '@civ-clone/civ1-earth-generator/EarthStartTile';
+import EarthStartTileRegistry from '@civ-clone/civ1-earth-generator/EarthStartTileRegistry';
 import Engine from '@civ-clone/core-engine/Engine';
 import LandMassRegistry from '@civ-clone/core-world/LandMassRegistry';
 import Loader from '@civ-clone/simple-world-generator/tests/lib/Loader';
@@ -131,6 +133,55 @@ describe('player:pick-start-tile', (): void => {
       expect(pickOn(world, new Engine())).equal(
         startTile.startTileForMap(world)
       );
+    });
+
+    it("starts a civilization on its own hex on Civilization V's Earth, or away from the others' when it has none there", async (): Promise<void> => {
+      const world = await new World(
+          new Civ5Earth(52, 80, { topologyId: 'hex-odd-r' }),
+          new RuleRegistry(),
+          new LandMassRegistry()
+        ).build(),
+        [startTile, other] = earthStartTileRegistryInstance.entries(),
+        // A civilization with no start on this map, which falls back to the picker.
+        withoutStart = new EarthStartTile(startTile.civilizationType(), {}),
+        pick = (registry: EarthStartTileRegistry): Tile => {
+          const rules = new RuleRegistry(),
+            player = new Player(new RuleRegistry()),
+            CivilizationType = startTile.civilizationType();
+
+          player.setCivilization(new CivilizationType());
+          rules.register(...pickStartTile(registry, new Engine(), () => 0));
+
+          return rules.process(PickStartTile, world, player, [])[0];
+        },
+        alone = new EarthStartTileRegistry();
+
+      expect(isEarth(world)).true;
+      expect(pickOn(world, new Engine())).equal(
+        startTile.startTileForMap(world)
+      );
+      expect(withoutStart.startTileForMapOrNull(world)).null;
+
+      alone.register(withoutStart);
+
+      // Where it starts with no one else on the map: give another civilization its start there, and it must start
+      //  away from it.
+      const unconstrained = pick(alone),
+        withOther = new EarthStartTile(other.civilizationType(), {
+          'hex-odd-r/earth-civ5/80x52': {
+            x: unconstrained.x(),
+            y: unconstrained.y(),
+          },
+        }),
+        both = new EarthStartTileRegistry();
+
+      both.register(withoutStart, withOther);
+
+      const tile = pick(both);
+
+      expect(unconstrained.isLand()).true;
+      expect(tile.isLand()).true;
+      expect(civ1Distance(tile, unconstrained)).greaterThan(4);
     });
 
     it("doesn't treat a world as the Earth for the option alone", async (): Promise<void> => {

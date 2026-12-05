@@ -8,6 +8,7 @@ import {
 } from '@civ-clone/core-engine/Engine';
 import { Food, Trade, Production } from '../../Yields';
 import { Grassland, Plains, River } from '../../Terrains';
+import EarthStartTile from '@civ-clone/civ1-earth-generator/EarthStartTile';
 import Effect from '@civ-clone/core-rule/Effect';
 import PickStartTile from '@civ-clone/core-world-generator/Rules/PickStartTile';
 import Player from '@civ-clone/core-player/Player';
@@ -52,10 +53,19 @@ export const getRules = (
         } catch (e) {
           // TODO: The Civilization isn't registered, this might pose problems if the random selection are fixed start
           //  tiles, ideally we'd defer this selection until other `Player`s have picked.
+          // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
           usedStartSquares.push(
             ...earthStartTileRegistry
               .entries()
-              .map((startTile) => startTile.startTileForMap(world))
+              .map((startTile) =>
+                startTile instanceof EarthStartTile
+                  ? startTile.startTileForMapOrNull(world)
+                  : // Another kind knows only the square map's start.
+                  world.topologyId() === 'square'
+                  ? startTile.startTileForMap(world)
+                  : null
+              )
+              .filter((tile): tile is Tile => tile !== null)
           );
         }
       }
