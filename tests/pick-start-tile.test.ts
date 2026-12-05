@@ -1,5 +1,7 @@
 import { Grassland, Ocean } from '../Terrains';
-import Earth from '@civ-clone/civ1-earth-generator/Earth';
+import Earth, { Civ5Earth } from '@civ-clone/civ1-earth-generator/Earth';
+import EarthStartTile from '@civ-clone/civ1-earth-generator/EarthStartTile';
+import EarthStartTileRegistry from '@civ-clone/civ1-earth-generator/EarthStartTileRegistry';
 import Engine from '@civ-clone/core-engine/Engine';
 import LandMassRegistry from '@civ-clone/core-world/LandMassRegistry';
 import Loader from '@civ-clone/simple-world-generator/tests/lib/Loader';
@@ -131,6 +133,35 @@ describe('player:pick-start-tile', (): void => {
       expect(pickOn(world, new Engine())).equal(
         startTile.startTileForMap(world)
       );
+    });
+
+    it("starts a civilization on its own hex on Civilization V's Earth, and skips those with none there when one isn't registered", async (): Promise<void> => {
+      const world = await new World(
+          new Civ5Earth(52, 80, { topologyId: 'hex-odd-r' }),
+          new RuleRegistry(),
+          new LandMassRegistry()
+        ).build(),
+        [startTile] = earthStartTileRegistryInstance.entries(),
+        // A civilization with no start on this map: the rule falls back to the picker, avoiding everyone else's.
+        unregistered = new EarthStartTile(startTile.civilizationType(), {}),
+        registry = new EarthStartTileRegistry();
+
+      registry.register(unregistered);
+
+      expect(isEarth(world)).true;
+      expect(pickOn(world, new Engine())).equal(
+        startTile.startTileForMap(world)
+      );
+      expect(unregistered.startTileForMapOrNull(world)).null;
+
+      const rules = new RuleRegistry(),
+        player = new Player(new RuleRegistry()),
+        CivilizationType = startTile.civilizationType();
+
+      player.setCivilization(new CivilizationType());
+      rules.register(...pickStartTile(registry, new Engine(), () => 0));
+
+      expect(() => rules.process(PickStartTile, world, player, [])).not.throw();
     });
 
     it("doesn't treat a world as the Earth for the option alone", async (): Promise<void> => {

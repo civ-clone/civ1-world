@@ -159,22 +159,59 @@ describe('engine:start', (): void => {
     expect(generated).to.equal(0);
   });
 
-  it('should refuse the earth option on any grid but square', (): void => {
+  it('should refuse the earth option on the staggered grid', (): void => {
     const { picked, run } = setUp({
       earth: true,
       height: 50,
       width: 80,
-      topologyId: 'hex-odd-r',
+      topologyId: 'staggered-iso',
     });
 
     expect(run).to.throw(
       Error,
-      "start: the 'earth' option is only available on the 'square' grid, but 'topologyId' is 'hex-odd-r'."
+      "start: the 'earth' option is only available on the 'square' and 'hex-odd-r' grids, but 'topologyId' is 'staggered-iso'."
     );
     expect(picked()).to.equal(0);
     expect(generators).to.have.length(0);
     expect(generated).to.equal(0);
   });
+
+  it("should refuse Civilization V's Earth on any grid but hexagonal", (): void => {
+    const { run } = setUp(
+      { earth: 'earth-civ5', height: 50, width: 80, topologyId: 'square' },
+      'civ1'
+    );
+
+    expect(run).to.throw(
+      Error,
+      "start: the 'earth' option 'earth-civ5' is only available on the 'hex-odd-r' grid, but 'topologyId' is 'square'."
+    );
+  });
+
+  (
+    [
+      [true, 'earth'],
+      ['earth-civ5', 'earth-civ5'],
+    ] as const
+  ).forEach(([earth, generatorId]) =>
+    it(`should build the '${generatorId}' Earth on the hexagonal grid at the size of the map it picks`, async (): Promise<void> => {
+      // 80 x 50 has no hexagonal map of its own, so it falls back to Standard, 80 x 52.
+      const { built, run } = setUp(
+        { earth, height: 50, width: 80, topologyId: 'hex-odd-r' },
+        'civ1'
+      );
+
+      run();
+
+      const world = await built;
+
+      expect(generators).to.have.length(0);
+      expect(world.generatorId()).to.equal(generatorId);
+      expect(world.topologyId()).to.equal('hex-odd-r');
+      expect([world.width(), world.height()]).to.eql([80, 52]);
+      expect(world.entries().some((tile) => tile.isLand())).to.be.true;
+    })
+  );
 
   it('should refuse the earth option on a non-square grid with the civ1 generator picker too', (): void => {
     const { run } = setUp(
