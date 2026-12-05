@@ -41,7 +41,10 @@ const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, en
                     .entries()
                     .map((startTile) => startTile instanceof EarthStartTile_1.default
                     ? startTile.startTileForMapOrNull(world)
-                    : startTile.startTileForMap(world))
+                    : // Another kind knows only the square map's start.
+                        world.topologyId() === 'square'
+                            ? startTile.startTileForMap(world)
+                            : null)
                     .filter((tile) => tile !== null));
             }
         }

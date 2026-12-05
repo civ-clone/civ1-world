@@ -176,6 +176,18 @@ describe('engine:start', (): void => {
     expect(generated).to.equal(0);
   });
 
+  it('should refuse an earth option that names no Earth', (): void => {
+    const { run } = setUp(
+      { earth: 'civ5', height: 52, width: 80, topologyId: 'hex-odd-r' },
+      'civ1'
+    );
+
+    expect(run).to.throw(
+      Error,
+      "start: the 'earth' option 'civ5' isn't one of the Earths ('earth', 'earth-civ5')."
+    );
+  });
+
   it("should refuse Civilization V's Earth on any grid but hexagonal", (): void => {
     const { run } = setUp(
       { earth: 'earth-civ5', height: 50, width: 80, topologyId: 'square' },
@@ -191,6 +203,7 @@ describe('engine:start', (): void => {
   (
     [
       [true, 'earth'],
+      ['earth', 'earth'],
       ['earth-civ5', 'earth-civ5'],
     ] as const
   ).forEach(([earth, generatorId]) =>

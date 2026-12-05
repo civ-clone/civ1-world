@@ -60,7 +60,10 @@ export const getRules = (
               .map((startTile) =>
                 startTile instanceof EarthStartTile
                   ? startTile.startTileForMapOrNull(world)
-                  : startTile.startTileForMap(world)
+                  : // Another kind knows only the square map's start.
+                  world.topologyId() === 'square'
+                  ? startTile.startTileForMap(world)
+                  : null
               )
               .filter((tile): tile is Tile => tile !== null)
           );

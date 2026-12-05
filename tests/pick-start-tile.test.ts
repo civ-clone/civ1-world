@@ -135,24 +135,30 @@ describe('player:pick-start-tile', (): void => {
       );
     });
 
-    it("starts a civilization on its own hex on Civilization V's Earth, and skips those with none there when one isn't registered", async (): Promise<void> => {
+    it("starts a civilization on its own hex on Civilization V's Earth, or away from the others' when it has none there", async (): Promise<void> => {
       const world = await new World(
           new Civ5Earth(52, 80, { topologyId: 'hex-odd-r' }),
           new RuleRegistry(),
           new LandMassRegistry()
         ).build(),
-        [startTile] = earthStartTileRegistryInstance.entries(),
-        // A civilization with no start on this map: the rule falls back to the picker, avoiding everyone else's.
-        unregistered = new EarthStartTile(startTile.civilizationType(), {}),
+        [startTile, other] = earthStartTileRegistryInstance.entries(),
+        // A civilization with no start on this map, and another with its own: the first falls back to the picker,
+        //  away from the second's.
+        withoutStart = new EarthStartTile(startTile.civilizationType(), {}),
+        withStart = new EarthStartTile(
+          other.civilizationType(),
+          (other as EarthStartTile).startTiles()
+        ),
+        otherStart = withStart.startTileForMap(world),
         registry = new EarthStartTileRegistry();
 
-      registry.register(unregistered);
+      registry.register(withoutStart, withStart);
 
       expect(isEarth(world)).true;
       expect(pickOn(world, new Engine())).equal(
         startTile.startTileForMap(world)
       );
-      expect(unregistered.startTileForMapOrNull(world)).null;
+      expect(withoutStart.startTileForMapOrNull(world)).null;
 
       const rules = new RuleRegistry(),
         player = new Player(new RuleRegistry()),
@@ -161,7 +167,11 @@ describe('player:pick-start-tile', (): void => {
       player.setCivilization(new CivilizationType());
       rules.register(...pickStartTile(registry, new Engine(), () => 0));
 
-      expect(() => rules.process(PickStartTile, world, player, [])).not.throw();
+      const [tile] = rules.process(PickStartTile, world, player, []);
+
+      expect(tile).instanceOf(Tile);
+      expect(tile.isLand()).true;
+      expect(civ1Distance(tile, otherStart)).greaterThan(4);
     });
 
     it("doesn't treat a world as the Earth for the option alone", async (): Promise<void> => {

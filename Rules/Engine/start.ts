@@ -12,7 +12,11 @@ import {
 } from '@civ-clone/core-world/LandMassRegistry';
 import Effect from '@civ-clone/core-rule/Effect';
 import Start from '@civ-clone/core-engine/Rules/Start';
-import { civ5EarthGeneratorId } from '@civ-clone/civ1-earth-generator/EarthMap';
+import {
+  civ5EarthGeneratorId,
+  earthGeneratorIds,
+  isEarthGeneratorId,
+} from '@civ-clone/civ1-earth-generator/EarthMap';
 import startWorld from '@civ-clone/base-world-start/lib/startWorld';
 
 export const getRules = (
@@ -34,8 +38,18 @@ export const getRules = (
           maxIterations: 20,
         },
         check: (topologyId: string): void => {
-          const earth = engine.option('earth', false),
-            // Civilization's Earth is on the square and hexagonal grids, Civilization V's on the hexagonal only.
+          const earth = engine.option('earth', false);
+
+          // A string names which Earth, as its world records it (`World#generatorId()`).
+          if (typeof earth === 'string' && !isEarthGeneratorId(earth)) {
+            throw new Error(
+              `start: the 'earth' option '${earth}' isn't one of the Earths (${earthGeneratorIds
+                .map((id) => `'${id}'`)
+                .join(', ')}).`
+            );
+          }
+
+          const // Civilization's Earth is on the square and hexagonal grids, Civilization V's on the hexagonal only.
             grids =
               earth === civ5EarthGeneratorId
                 ? ['hex-odd-r']
