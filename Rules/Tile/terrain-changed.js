@@ -1,20 +1,25 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRules = exports.CLEAR_YIELD_CACHE = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
+exports.getRules = exports.CLEAR_YIELD_CACHE = exports.CLEAR_IRRIGATION_AND_MINE = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
 const Terrains_1 = require("../../Terrains");
 const TerrainFeatures_1 = require("../../TerrainFeatures");
 const PlayerRegistry_1 = require("@civ-clone/core-player/PlayerRegistry");
+const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
+const TileImprovementRegistry_1 = require("@civ-clone/core-tile-improvement/TileImprovementRegistry");
 const TerrainFeatureRegistry_1 = require("@civ-clone/core-terrain-feature/TerrainFeatureRegistry");
 const replaceFeatures_1 = require("@civ-clone/base-terrain-feature/lib/replaceFeatures");
+const TileImprovements_1 = require("../../TileImprovements");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const Feature_1 = require("@civ-clone/core-terrain-feature/Rules/Feature");
 const feature_1 = require("../Terrain/feature");
+const Removed_1 = require("@civ-clone/core-tile-improvement/Rules/Removed");
 const TerrainChanged_1 = require("@civ-clone/core-world/Rules/TerrainChanged");
 const changesTerrain_1 = require("@civ-clone/base-terrain-feature/lib/changesTerrain");
 exports.FOREST_TO_PLAINS = 'civ1-world:terrain-changed/forest-to-plains';
 exports.TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 exports.TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
+exports.CLEAR_IRRIGATION_AND_MINE = 'civ1-world:terrain-changed/clear-irrigation-and-mine';
 exports.CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
 /**
  * A `TerrainChanged` effect for a unit converting a square's terrain: the new
@@ -48,7 +53,7 @@ const convertFeatures = (terrainFeatureRegistry, replace) => (0, replaceFeatures
  *  `Watercourse` feature (civ-clone/web-renderer#1008, G15), exclude them here
  *  (`isResource` from base-terrain-feature) and carry them over instead.
  */
-const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, playerRegistry = PlayerRegistry_1.instance) => {
+const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, playerRegistry = PlayerRegistry_1.instance, tileImprovementRegistry = TileImprovementRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance) => {
     // The Grassland's Shield roll, built on the registry these rules move features in, so it can never land in another
     //  one, at the odds a Grassland is made with.
     const shieldRules = (0, Feature_1.feature)(Terrains_1.Grassland, TerrainFeatures_1.Shield, feature_1.SHIELD_CHANCE, terrainFeatureRegistry);
@@ -68,6 +73,20 @@ const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, pl
                 .filter((rule) => rule.validate(TerrainFeatures_1.Shield, to))
                 .forEach((rule) => rule.process(TerrainFeatures_1.Shield, to));
             return [];
+        }))),
+        // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
+        //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
+        //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
+        //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
+        //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
+        //  yet.
+        new TerrainChanged_1.default(exports.CLEAR_IRRIGATION_AND_MINE, new Criterion_1.default((tile, from, to) => (0, changesTerrain_1.default)([Terrains_1.Forest], [Terrains_1.Plains])(tile, from, to) ||
+            (0, changesTerrain_1.default)([Terrains_1.Plains, Terrains_1.Grassland, Terrains_1.Jungle, Terrains_1.Swamp], [Terrains_1.Forest])(tile, from, to) ||
+            (0, changesTerrain_1.default)([Terrains_1.Jungle, Terrains_1.Swamp], [Terrains_1.Grassland])(tile, from, to)), new Effect_1.default((tile) => tileImprovementRegistry
+            .getByTile(tile)
+            .filter((improvement) => improvement instanceof TileImprovements_1.Irrigation || improvement instanceof TileImprovements_1.Mine)
+            .forEach((improvement) => {
+            ruleRegistry.process(Removed_1.default, tile, improvement);
         }))),
         // Nothing else works a square's yields out again when its terrain changes (`Tile.setTerrain` doesn't, and nothing
         //  clears the cache at the start of a turn), so the old terrain's yields would stay, for nobody and for each player.

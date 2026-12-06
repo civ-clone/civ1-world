@@ -5,12 +5,21 @@ import {
   instance as playerRegistryInstance,
 } from '@civ-clone/core-player/PlayerRegistry';
 import {
+  RuleRegistry,
+  instance as ruleRegistryInstance,
+} from '@civ-clone/core-rule/RuleRegistry';
+import {
+  TileImprovementRegistry,
+  instance as tileImprovementRegistryInstance,
+} from '@civ-clone/core-tile-improvement/TileImprovementRegistry';
+import {
   TerrainFeatureRegistry,
   instance as terrainFeatureRegistryInstance,
 } from '@civ-clone/core-terrain-feature/TerrainFeatureRegistry';
 import replaceFeatures, {
   FeatureReplacer,
 } from '@civ-clone/base-terrain-feature/lib/replaceFeatures';
+import { Irrigation, Mine } from '../../TileImprovements';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import {
@@ -19,15 +28,19 @@ import {
 } from '@civ-clone/core-terrain-feature/Rules/Feature';
 import { SHIELD_CHANCE } from '../Terrain/feature';
 import Player from '@civ-clone/core-player/Player';
+import Removed from '@civ-clone/core-tile-improvement/Rules/Removed';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import TerrainChanged from '@civ-clone/core-world/Rules/TerrainChanged';
 import TerrainFeature from '@civ-clone/core-terrain-feature/TerrainFeature';
 import Tile from '@civ-clone/core-world/Tile';
+import TileImprovement from '@civ-clone/core-tile-improvement/TileImprovement';
 import changesTerrain from '@civ-clone/base-terrain-feature/lib/changesTerrain';
 
 export const FOREST_TO_PLAINS = 'civ1-world:terrain-changed/forest-to-plains';
 export const TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 export const TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
+export const CLEAR_IRRIGATION_AND_MINE =
+  'civ1-world:terrain-changed/clear-irrigation-and-mine';
 export const CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
 
 /**
@@ -79,7 +92,9 @@ const convertFeatures = (
  */
 export const getRules = (
   terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance,
-  playerRegistry: PlayerRegistry = playerRegistryInstance
+  playerRegistry: PlayerRegistry = playerRegistryInstance,
+  tileImprovementRegistry: TileImprovementRegistry = tileImprovementRegistryInstance,
+  ruleRegistry: RuleRegistry = ruleRegistryInstance
 ): TerrainChanged[] => {
   // The Grassland's Shield roll, built on the registry these rules move features in, so it can never land in another
   //  one, at the odds a Grassland is made with.
@@ -139,6 +154,36 @@ export const getRules = (
             return [];
           }
         )
+      )
+    ),
+    // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
+    //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
+    //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
+    //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
+    //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
+    //  yet.
+    new TerrainChanged(
+      CLEAR_IRRIGATION_AND_MINE,
+      new Criterion(
+        (tile: Tile, from: Terrain, to: Terrain): boolean =>
+          changesTerrain([Forest], [Plains])(tile, from, to) ||
+          changesTerrain([Plains, Grassland, Jungle, Swamp], [Forest])(
+            tile,
+            from,
+            to
+          ) ||
+          changesTerrain([Jungle, Swamp], [Grassland])(tile, from, to)
+      ),
+      new Effect((tile: Tile): void =>
+        tileImprovementRegistry
+          .getByTile(tile)
+          .filter(
+            (improvement: TileImprovement): boolean =>
+              improvement instanceof Irrigation || improvement instanceof Mine
+          )
+          .forEach((improvement: TileImprovement): void => {
+            ruleRegistry.process(Removed, tile, improvement);
+          })
       )
     ),
     // Nothing else works a square's yields out again when its terrain changes (`Tile.setTerrain` doesn't, and nothing
