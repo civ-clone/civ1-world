@@ -51,7 +51,7 @@ export const pickStartTile = (
   goodyHutRegistry: GoodyHutRegistry,
   terrainFeatureRegistry: TerrainFeatureRegistry,
   randomNumberGenerator: () => number
-): Tile => {
+): Tile | undefined => {
   const height = world.height(),
     width = world.width(),
     // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
@@ -122,7 +122,7 @@ export const pickStartTile = (
     }
   }
 
-  return undefined as unknown as Tile;
+  return undefined;
 };
 
 // The worlds start squares have been looked for on: the client shows that it's happening (`world:generate-start-tiles`)
@@ -169,13 +169,15 @@ export const getRules = (
         engine.emit('world:generate-start-tiles');
       }
 
+      // core-world-generator's rule is typed for a `Tile`. With none, the game's `seatPlayers` stops with "Not enough
+      //  `startingSquare`s", as it did when the old picker found none.
       return pickStartTile(
         world,
         usedStartSquares,
         goodyHutRegistry,
         terrainFeatureRegistry,
         randomNumberGenerator
-      );
+      ) as Tile;
     })
   ),
 ];

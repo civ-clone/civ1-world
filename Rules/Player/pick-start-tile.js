@@ -96,6 +96,8 @@ const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, en
             announced.add(world);
             engine.emit('world:generate-start-tiles');
         }
+        // core-world-generator's rule is typed for a `Tile`. With none, the game's `seatPlayers` stops with "Not enough
+        //  `startingSquare`s", as it did when the old picker found none.
         return (0, exports.pickStartTile)(world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator);
     })),
 ];

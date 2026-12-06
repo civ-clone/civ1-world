@@ -21,7 +21,7 @@ export declare const pickStartTile: (
   goodyHutRegistry: GoodyHutRegistry,
   terrainFeatureRegistry: TerrainFeatureRegistry,
   randomNumberGenerator: () => number
-) => Tile;
+) => Tile | undefined;
 export declare const getRules: (
   earthStartTileRegistry?: EarthStartTileRegistry,
   engine?: Engine,

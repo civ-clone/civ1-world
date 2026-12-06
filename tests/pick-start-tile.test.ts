@@ -84,7 +84,7 @@ const startOn = (
   random: number,
   goodyHutRegistry: GoodyHutRegistry = new GoodyHutRegistry(),
   terrainFeatureRegistry: TerrainFeatureRegistry = new TerrainFeatureRegistry()
-): Tile =>
+): Tile | undefined =>
   pickStartTileOn(
     world,
     used,
@@ -107,6 +107,33 @@ describe('player:pick-start-tile', (): void => {
       // The continent reaches no further than 8 from (2, 1), at (9, 3), so the distance asked for relaxes to 8.
       expect(civ1Distance(used, tile)).to.equal(8);
     });
+  });
+
+  it('should start 10 or more from every other start while there is room', async (): Promise<void> => {
+    // 40 × 30 of Grassland, all of it worth 15: room for every start the first time round.
+    const world = await new World(
+        new Loader(
+          30,
+          40,
+          Array.from({ length: 40 * 30 }, (): [Terrain] => [new Grassland()]),
+          new TerrainFeatureRegistry()
+        ),
+        new RuleRegistry(),
+        new LandMassRegistry()
+      ).build(),
+      used: Tile[] = [];
+
+    [0.1, 0.9, 0.5, 0.3, 0.7].forEach((random) => {
+      const tile = startOn(world, used, random)!;
+
+      used.forEach((other) =>
+        expect(civ1Distance(tile, other)).to.be.at.least(10)
+      );
+
+      used.push(tile);
+    });
+
+    expect(used).length(5);
   });
 
   it('should not start on a small island while a large landmass has room', async (): Promise<void> => {
@@ -186,7 +213,7 @@ describe('player:pick-start-tile', (): void => {
         random,
         new GoodyHutRegistry(),
         terrainFeatureRegistry
-      );
+      )!;
 
       expect(tile.terrain()).instanceOf(Grassland);
       expect(siteValue(tile, terrainFeatureRegistry)).to.be.at.least(12);
