@@ -20,6 +20,7 @@ import World from '@civ-clone/core-world/World';
 import { expect } from 'chai';
 import { instance as rng } from '@civ-clone/core-random';
 import { register } from '../registerRules';
+import useRandomFeatures from './lib/randomFeatures';
 
 // What finishing each terrain conversion leaves on the square, with the whole
 //  civ1 ruleset registered: the terrain, every feature in the registry in
@@ -58,6 +59,7 @@ const convert = (
   const game = new Civ1Game();
 
   register(game);
+  useRandomFeatures(game);
 
   const tile = new Tile(
       0,

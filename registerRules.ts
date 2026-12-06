@@ -4,7 +4,6 @@ import built from './Rules/TileImprovement/built';
 import created from './Rules/Terrain/created';
 import distribution from './Rules/Terrain/distribution';
 import distributionGroups from './Rules/Terrain/distribution-groups';
-import feature from './Rules/Terrain/feature';
 import pillaged from './Rules/TileImprovement/pillaged';
 import removed from './Rules/TileImprovement/removed';
 import playerPickStartTile from './Rules/Player/pick-start-tile';
@@ -12,6 +11,7 @@ import start from './Rules/Engine/start';
 import terrainChanged from './Rules/Tile/terrain-changed';
 import tileYield from './Rules/Tile/yield';
 import tileYieldModifier from './Rules/Tile/yield-modifier';
+import worldBuilt from './Rules/World/built';
 import worldGeneratorPickGenerator from './Rules/WorldGenerator/pick-generator';
 import { Game, defaultGame } from '@civ-clone/civ1-game';
 
@@ -28,7 +28,6 @@ export const register = (game: Game): void => {
     ...created(game.rules, game.availableTerrainFeatures),
     ...distribution(),
     ...distributionGroups(),
-    ...feature(game.terrainFeatures),
     ...pillaged(game.tileImprovements, game.engine),
     ...removed(game.tileImprovements, game.engine),
     ...playerPickStartTile(game.earthStartTiles, game.engine, game.rng),
@@ -37,11 +36,16 @@ export const register = (game: Game): void => {
       game.terrainFeatures,
       game.players,
       game.tileImprovements,
-      game.rules
+      game.rules,
+      game.rng
     ),
     ...tileYield(game.tileImprovements, game.terrainFeatures),
     ...tileYieldModifier(game.tileImprovements, game.playerGovernments),
-    ...worldGeneratorPickGenerator(game.generators, game.engine, game.rng)
+    ...worldGeneratorPickGenerator(game.generators, game.engine, game.rng),
+    // v474.05 places special resources and Grassland's Shields by position (civ-clone/web-renderer#1307). The random
+    //  rolls (`Rules/Terrain/feature`, and `getRandomFeatureRules` in `Rules/Tile/terrain-changed`) are civ1-enhanced's
+    //  to register, as the "special resources at random" set in place of these.
+    ...worldBuilt(game.terrainFeatures, game.rng)
   );
 };
 

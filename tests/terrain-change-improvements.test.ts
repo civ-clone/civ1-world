@@ -21,7 +21,15 @@ describe('terrain-changed: Irrigation and Mine', (): void => {
   ): { kept: (typeof TileImprovement)[]; removed: TileImprovement[] } => {
     const ruleRegistry = new RuleRegistry(),
       tileImprovementRegistry = new TileImprovementRegistry(),
-      tile = new Tile(0, 0, new From(), null as unknown as World, ruleRegistry),
+      // A world for the patterned features (civ-clone/web-renderer#1307), which only its height and seed are asked of.
+      world = { height: (): number => 50, seed: (): number => 0 },
+      tile = new Tile(
+        0,
+        0,
+        new From(),
+        world as unknown as World,
+        ruleRegistry
+      ),
       seen: TileImprovement[] = [];
 
     ruleRegistry.register(
