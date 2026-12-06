@@ -5,7 +5,9 @@ import {
   patternedSpecial,
 } from '../lib/patterned';
 import { Game as Civ1Game } from '@civ-clone/civ1-game';
+import Built from '@civ-clone/core-world/Rules/Built';
 import ClearJungle from '@civ-clone/base-unit-action-clear-jungle/ClearJungle';
+import Effect from '@civ-clone/core-rule/Effect';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import PlantForest from '@civ-clone/base-unit-action-plant-forest/PlantForest';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -155,6 +157,41 @@ describe('patterned features (civ-clone/web-renderer#1307)', (): void => {
 
       expect(features(game, world)).to.deep.equal(['Game 2,7', 'Game 6,4']);
       expect(rng.calls()).to.equal(calls);
+    });
+
+    it('lays them before any other rule of a built world reads the squares, as civ1-player ranking start squares does', async (): Promise<void> => {
+      const game = new Civ1Game(),
+        seen: string[][] = [];
+
+      // A rule of the usual priority, registered ahead of civ1-world's, as a plugin loaded before it would be.
+      game.rules.register(
+        new Built(
+          new Effect((world: World): void => {
+            seen.push(features(game, world));
+          })
+        )
+      );
+
+      register(game);
+
+      class Grass extends Generator {
+        generate(): Promise<Terrain[]> {
+          return Promise.resolve(
+            Array.from(
+              { length: 8 * 12 },
+              (): Terrain => new Grassland(game.rules)
+            )
+          );
+        }
+      }
+
+      const world = new World(new Grass(12, 8), game.rules, game.landMasses);
+
+      world.seed((): number => 0);
+      await world.build();
+
+      expect(seen).to.deep.equal([features(game, world)]);
+      expect(seen[0]).length.above(0);
     });
 
     it("draws the world's seed once, from the game's random source, when nothing has asked for it before", async (): Promise<void> => {
