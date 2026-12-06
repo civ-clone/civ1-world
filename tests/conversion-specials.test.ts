@@ -11,7 +11,8 @@ import PlantForest from '@civ-clone/base-unit-action-plant-forest/PlantForest';
 import Player from '@civ-clone/core-player/Player';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import TerrainFeatureRegistry from '@civ-clone/core-terrain-feature/TerrainFeatureRegistry';
-import terrainChanged from '../Rules/Tile/terrain-changed';
+import { getRandomFeatureRules } from '../Rules/Tile/terrain-changed';
+import useRandomFeatures from './lib/randomFeatures';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import TerrainFeature from '@civ-clone/core-terrain-feature/TerrainFeature';
 import Tile from '@civ-clone/core-world/Tile';
@@ -94,12 +95,16 @@ const mismatches = (
   results.filter(({ onSquare }) => names(onSquare) !== expected).length;
 
 describe('terrain conversions, on the game registries, over many seeds (civ-clone/web-renderer#1038)', (): void => {
-  before((): void =>
-    defaultGame.availableTerrainFeatures.register(...available)
-  );
-  after((): void =>
-    defaultGame.availableTerrainFeatures.unregister(...available)
-  );
+  let restore: () => void;
+
+  before((): void => {
+    defaultGame.availableTerrainFeatures.register(...available);
+    restore = useRandomFeatures(defaultGame);
+  });
+  after((): void => {
+    defaultGame.availableTerrainFeatures.unregister(...available);
+    restore();
+  });
 
   it('rolls features for a newly made terrain, so these tests can see a conversion roll them', (): void => {
     const shields = Array.from({ length: SEEDS }, (_, i) => {
@@ -181,6 +186,13 @@ describe('terrain conversions, on the game registries, over many seeds (civ-clon
 // Nothing else works a square's yields out again when its terrain changes: `Tile.setTerrain` doesn't, and nothing
 //  clears the cache at the start of a turn.
 describe('terrain conversions and the yield cache (civ-clone/web-renderer#1038)', (): void => {
+  let restore: () => void;
+
+  before((): void => {
+    restore = useRandomFeatures(defaultGame);
+  });
+  after((): void => restore());
+
   const yields = (tile: Tile, player: Player | null): string =>
     tile
       .yields(player)
@@ -259,7 +271,7 @@ describe('terrain conversions on a feature registry of their own (civ-clone/web-
       ruleRegistry = new RuleRegistry(),
       gameFeatures = defaultGame.terrainFeatures.entries().length;
 
-    ruleRegistry.register(...terrainChanged(terrainFeatureRegistry));
+    ruleRegistry.register(...getRandomFeatureRules(terrainFeatureRegistry));
 
     const shields = Array.from({ length: SEEDS }, (_, i) => {
       const tile = new Tile(
