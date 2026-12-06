@@ -103,6 +103,7 @@ describe('player:pick-start-tile', (): void => {
       const tile = pick([used], random)!;
 
       expect(tile).to.be.instanceOf(Tile);
+      expect(tile).not.equal(used);
       // The continent reaches no further than 8 from (2, 1), at (9, 3), so the distance asked for relaxes to 8.
       expect(civ1Distance(used, tile)).to.equal(8);
     });
@@ -128,7 +129,7 @@ describe('player:pick-start-tile', (): void => {
     });
   });
 
-  it('should never start on a hut, or on the rows nearest the poles', async (): Promise<void> => {
+  it('should never start on a hut, or near the edges of the map', async (): Promise<void> => {
     const { world } = await setUp(),
       goodyHutRegistry = new GoodyHutRegistry(),
       hut = world.get(5, 2);
@@ -140,8 +141,12 @@ describe('player:pick-start-tile', (): void => {
     );
 
     expect(picked.has(hut)).false;
-    // 12 rows: v474.05's 8 rows in 50 at each pole is 1 here.
-    expect([...picked].some((tile) => tile.y() === 0)).false;
+    // 12 rows: v474.05's 8 rows in 50 at each pole is 1 here. 20 columns: its 8 columns in 80 at each side is 2.
+    expect(
+      [...picked].some(
+        (tile) => tile.y() < 1 || tile.y() > 10 || tile.x() < 2 || tile.x() > 17
+      )
+    ).false;
     expect(picked.size).above(10);
   });
 

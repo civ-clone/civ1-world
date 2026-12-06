@@ -20,15 +20,17 @@ const isStartTerrain = (tile) => [Terrains_1.Grassland, Terrains_1.Plains, Terra
 /**
  * Where the next civilization starts, as v474.05 looks for it (civd `NEWGAME.C` ~238): a square of land with no hut,
  * worth at least 12 as a city site (`lib/siteValue`), at least 10 from every start square already used, on a continent
- * with 32 Grassland, Plains or River squares, and away from the poles. Its 2,000 random tries relax the site by 1 every
- * 32, and the distance and the room by 1 every 64. Here each step is tried in turn, choosing at random among the squares
- * that pass, as civ1-game-end's `respawnSite` does (civ-clone/web-renderer#289). `undefined` only on a world with no
- * land.
+ * with 32 Grassland, Plains or River squares, and away from the map's edges. Its 2,000 random tries relax the site by
+ * 1 every 32, and the distance and the room by 1 every 64. Here each step is tried in turn, choosing at random among the
+ * squares that pass, as civ1-game-end's `respawnSite` does (civ-clone/web-renderer#289). `undefined` when no square
+ * passes even the last step: no land away from the edges, with no hut and no start on it, on a continent with any
+ * Grassland, Plains or River.
  */
 const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator) => {
-    const height = world.height(), 
-    // v474.05 tries y 8-41 of its 50 rows: never within 8 rows of either pole. Scaled to this map.
-    margin = Math.floor((height * 8) / 50), room = new Map(world
+    const height = world.height(), width = world.width(), 
+    // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
+    //  this map.
+    xMargin = Math.floor((width * 8) / 80), yMargin = Math.floor((height * 8) / 50), huts = new Set(goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())), room = new Map(world
         .landMasses()
         .map((landMass) => [
         landMass,
@@ -37,9 +39,11 @@ const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeature
         .landMasses()
         .flatMap((landMass) => landMass.tiles().map((tile) => [tile, landMass]))
         .filter(([tile]) => tile.isLand() &&
-        tile.y() >= margin &&
-        tile.y() < height - margin &&
-        goodyHutRegistry.getByTile(tile) === null &&
+        tile.x() >= xMargin &&
+        tile.x() < width - xMargin &&
+        tile.y() >= yMargin &&
+        tile.y() < height - yMargin &&
+        !huts.has(tile) &&
         // Never on another's start square, which v474.05 would take once the distance it asks for reaches 0.
         !usedStartSquares.includes(tile)), values = new Map(land.map(([tile]) => [
         tile,
