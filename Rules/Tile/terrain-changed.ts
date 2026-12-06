@@ -27,6 +27,9 @@ import {
   feature,
 } from '@civ-clone/core-terrain-feature/Rules/Feature';
 import { SHIELD_CHANCE } from '../Terrain/feature';
+import { High } from '@civ-clone/core-rule/Priorities';
+import patternedFeatures from '../../lib/patterned';
+import { instance as rngInstance } from '@civ-clone/core-random';
 import Player from '@civ-clone/core-player/Player';
 import Removed from '@civ-clone/core-tile-improvement/Rules/Removed';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -41,6 +44,8 @@ export const TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 export const TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
 export const CLEAR_IRRIGATION_AND_MINE =
   'civ1-world:terrain-changed/clear-irrigation-and-mine';
+export const PATTERNED_TERRAIN_CHANGED =
+  'civ1-world:terrain-changed/patterned-features';
 export const CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
 
 /**
@@ -78,23 +83,21 @@ const convertFeatures = (
   );
 
 /**
- * What a square's features become when a unit converts its terrain. As in
+ * What a square's features become when a unit converts its terrain, with special resources placed at random
+ * (civ1-enhanced's set): civ1-world doesn't register these, as v474.05 works a square's features out from where it is
+ * (`PATTERNED_TERRAIN_CHANGED`, civ-clone/web-renderer#1307). As in
  * Civ1, a special resource stays with the square as the new terrain's own
  * special (civ-clone/web-renderer#281), a square without one stays without one,
  * and every feature of the old terrain is unregistered. Other terrain changes
  * leave the features where they are.
  *
- * A square's yields are worked out again after any terrain change.
- *
  * TODO: these treat every feature as a special. When rivers arrive as a
  *  `Watercourse` feature (civ-clone/web-renderer#1008, G15), exclude them here
  *  (`isResource` from base-terrain-feature) and carry them over instead.
  */
-export const getRules = (
+export const getRandomFeatureRules = (
   terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance,
-  playerRegistry: PlayerRegistry = playerRegistryInstance,
-  tileImprovementRegistry: TileImprovementRegistry = tileImprovementRegistryInstance,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
+  randomNumberGenerator: () => number = rngInstance
 ): TerrainChanged[] => {
   // The Grassland's Shield roll, built on the registry these rules move features in, so it can never land in another
   //  one, at the odds a Grassland is made with.
@@ -102,13 +105,16 @@ export const getRules = (
     Grassland,
     Shield,
     SHIELD_CHANCE,
-    terrainFeatureRegistry
+    terrainFeatureRegistry,
+    randomNumberGenerator
   );
 
+  // High, so they come before civ1-world's own, as they did when civ1-world registered them in front of those.
   return [
     // Clearing a Forest: its Game becomes Horses on the Plains.
     new TerrainChanged(
       FOREST_TO_PLAINS,
+      new High(),
       new Criterion(changesTerrain([Forest], [Plains])),
       new Effect(
         convertFeatures(
@@ -122,6 +128,7 @@ export const getRules = (
     //  carry over.
     new TerrainChanged(
       TO_FOREST,
+      new High(),
       new Criterion(
         changesTerrain([Plains, Grassland, Jungle, Swamp], [Forest])
       ),
@@ -142,6 +149,7 @@ export const getRules = (
     //  are the Shield rule's own whatever made the conversion.
     new TerrainChanged(
       TO_GRASSLAND,
+      new High(),
       new Criterion(changesTerrain([Jungle, Swamp], [Grassland])),
       new Effect(
         convertFeatures(
@@ -156,49 +164,98 @@ export const getRules = (
         )
       )
     ),
-    // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
-    //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
-    //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
-    //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
-    //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
-    //  yet.
-    new TerrainChanged(
-      CLEAR_IRRIGATION_AND_MINE,
-      new Criterion(
-        (tile: Tile, from: Terrain, to: Terrain): boolean =>
-          changesTerrain([Forest], [Plains])(tile, from, to) ||
-          changesTerrain([Plains, Grassland, Jungle, Swamp], [Forest])(
-            tile,
-            from,
-            to
-          ) ||
-          changesTerrain([Jungle, Swamp], [Grassland])(tile, from, to)
-      ),
-      new Effect((tile: Tile): void =>
-        tileImprovementRegistry
-          .getByTile(tile)
-          .filter(
-            (improvement: TileImprovement): boolean =>
-              improvement instanceof Irrigation || improvement instanceof Mine
-          )
-          .forEach((improvement: TileImprovement): void => {
-            ruleRegistry.process(Removed, tile, improvement);
-          })
-      )
-    ),
-    // Nothing else works a square's yields out again when its terrain changes (`Tile.setTerrain` doesn't, and nothing
-    //  clears the cache at the start of a turn), so the old terrain's yields would stay, for nobody and for each player.
-    new TerrainChanged(
-      CLEAR_YIELD_CACHE,
-      new Effect((tile: Tile): void => {
-        tile.clearYieldCache(null);
-
-        playerRegistry.forEach((player: Player): void =>
-          tile.clearYieldCache(player)
-        );
-      })
-    ),
   ];
 };
+
+/**
+ * What a square's terrain change does in v474.05: its features are the ones its position gives the new terrain
+ * (`PATTERNED_TERRAIN_CHANGED`, civ-clone/web-renderer#1307), its Irrigation and Mine go where Settlers changed it, and
+ * its yields are worked out again.
+ */
+export const getRules = (
+  terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance,
+  playerRegistry: PlayerRegistry = playerRegistryInstance,
+  tileImprovementRegistry: TileImprovementRegistry = tileImprovementRegistryInstance,
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  randomNumberGenerator: () => number = rngInstance
+): TerrainChanged[] => [
+  // Whatever the change, the square's features are the ones its position gives the new terrain, as v474.05 works
+  //  them out from where the square is rather than keeping them: a special the square has follows it onto the new
+  //  terrain, even one a Grassland or River didn't show, and a Grassland's Shield is the square's own. Anything the
+  //  new terrain rolled when it was made is taken off it first. Superseded by civ1-enhanced's "special resources at
+  //  random", whose rules above carry what the square had instead.
+  new TerrainChanged(
+    PATTERNED_TERRAIN_CHANGED,
+    new High(),
+    new Effect(
+      replaceFeatures(
+        terrainFeatureRegistry,
+        (
+          features: TerrainFeature[],
+          to: Terrain,
+          from: Terrain,
+          tile: Tile
+        ): TerrainFeature[] => {
+          const rolled = terrainFeatureRegistry.getByTerrain(to),
+            world = tile.map();
+
+          if (rolled.length > 0) {
+            terrainFeatureRegistry.unregister(...rolled);
+          }
+
+          return patternedFeatures(
+            to,
+            tile.x(),
+            tile.y(),
+            world.height(),
+            world.seed(randomNumberGenerator)
+          );
+        }
+      )
+    )
+  ),
+  // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
+  //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
+  //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
+  //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
+  //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
+  //  yet.
+  new TerrainChanged(
+    CLEAR_IRRIGATION_AND_MINE,
+    new Criterion(
+      (tile: Tile, from: Terrain, to: Terrain): boolean =>
+        changesTerrain([Forest], [Plains])(tile, from, to) ||
+        changesTerrain([Plains, Grassland, Jungle, Swamp], [Forest])(
+          tile,
+          from,
+          to
+        ) ||
+        changesTerrain([Jungle, Swamp], [Grassland])(tile, from, to)
+    ),
+    new Effect((tile: Tile): void =>
+      tileImprovementRegistry
+        .getByTile(tile)
+        .filter(
+          (improvement: TileImprovement): boolean =>
+            improvement instanceof Irrigation || improvement instanceof Mine
+        )
+        .forEach((improvement: TileImprovement): void => {
+          ruleRegistry.process(Removed, tile, improvement);
+        })
+    )
+  ),
+  // Nothing else works a square's yields out again when its terrain changes (`Tile.setTerrain` doesn't, and nothing
+  //  clears the cache at the start of a turn), so the old terrain's yields would stay, for nobody and for each player.
+  new TerrainChanged(
+    CLEAR_YIELD_CACHE,
+    new Effect((tile: Tile): void => {
+      tile.clearYieldCache(null);
+
+      playerRegistry.forEach((player: Player): void =>
+        tile.clearYieldCache(player)
+      );
+    })
+  ),
+];
 
 export default getRules;
