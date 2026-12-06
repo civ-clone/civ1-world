@@ -77,7 +77,9 @@ const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, pl
         // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
         //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
         //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
-        //  changes keep them: v474.05's global warming clears them only where the square floods.
+        //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
+        //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
+        //  yet.
         new TerrainChanged_1.default(exports.CLEAR_IRRIGATION_AND_MINE, new Criterion_1.default((tile, from, to) => (0, changesTerrain_1.default)([Terrains_1.Forest], [Terrains_1.Plains])(tile, from, to) ||
             (0, changesTerrain_1.default)([Terrains_1.Plains, Terrains_1.Grassland, Terrains_1.Jungle, Terrains_1.Swamp], [Terrains_1.Forest])(tile, from, to) ||
             (0, changesTerrain_1.default)([Terrains_1.Jungle, Terrains_1.Swamp], [Terrains_1.Grassland])(tile, from, to)), new Effect_1.default((tile) => tileImprovementRegistry
