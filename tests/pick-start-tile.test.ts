@@ -1,4 +1,7 @@
-import { Grassland, Ocean } from '../Terrains';
+import { Desert, Grassland, Ocean } from '../Terrains';
+import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
+import GoodyHutRegistry from '@civ-clone/core-goody-hut/GoodyHutRegistry';
+import siteValue from '../lib/siteValue';
 import Earth, { Civ5Earth } from '@civ-clone/civ1-earth-generator/Earth';
 import EarthStartTile from '@civ-clone/civ1-earth-generator/EarthStartTile';
 import EarthStartTileRegistry from '@civ-clone/civ1-earth-generator/EarthStartTileRegistry';
@@ -15,7 +18,9 @@ import World from '@civ-clone/core-world/World';
 import civ1Distance from '../lib/civ1Distance';
 import { expect } from 'chai';
 import isEarth from '../lib/earth';
-import pickStartTile from '../Rules/Player/pick-start-tile';
+import pickStartTile, {
+  pickStartTile as pickStartTileOn,
+} from '../Rules/Player/pick-start-tile';
 import { instance as earthStartTileRegistryInstance } from '@civ-clone/civ1-earth-generator/EarthStartTileRegistry';
 import '@civ-clone/civ1-earth-generator/registerEarthStartTiles';
 
@@ -72,8 +77,25 @@ const width = 20,
     };
   };
 
+// v474.05's picker on `world`, with `used` start squares, its one roll `random`.
+const startOn = (
+  world: World,
+  used: Tile[],
+  random: number,
+  goodyHutRegistry: GoodyHutRegistry = new GoodyHutRegistry(),
+  terrainFeatureRegistry: TerrainFeatureRegistry = new TerrainFeatureRegistry()
+): Tile | undefined =>
+  pickStartTileOn(
+    world,
+    used,
+    goodyHutRegistry,
+    terrainFeatureRegistry,
+    () => random
+  );
+
 describe('player:pick-start-tile', (): void => {
-  it('should never pick a tile within 4 of a used start square', async (): Promise<void> => {
+  // civ-clone/web-renderer#289: v474.05's start squares (civd `NEWGAME.C` ~238).
+  it('should start as far from a used start square as it can, up to 10, and never on one', async (): Promise<void> => {
     const { world, pick } = await setUp(),
       used = world.get(2, 1);
 
@@ -81,8 +103,37 @@ describe('player:pick-start-tile', (): void => {
       const tile = pick([used], random)!;
 
       expect(tile).to.be.instanceOf(Tile);
-      expect(civ1Distance(used, tile)).to.be.greaterThan(4);
+      expect(tile).not.equal(used);
+      // The continent reaches no further than 8 from (2, 1), at (9, 3), so the distance asked for relaxes to 8.
+      expect(civ1Distance(used, tile)).to.equal(8);
     });
+  });
+
+  it('should start 10 or more from every other start while there is room', async (): Promise<void> => {
+    // 40 × 30 of Grassland, all of it worth 15: room for every start the first time round.
+    const world = await new World(
+        new Loader(
+          30,
+          40,
+          Array.from({ length: 40 * 30 }, (): [Terrain] => [new Grassland()]),
+          new TerrainFeatureRegistry()
+        ),
+        new RuleRegistry(),
+        new LandMassRegistry()
+      ).build(),
+      used: Tile[] = [];
+
+    [0.1, 0.9, 0.5, 0.3, 0.7].forEach((random) => {
+      const tile = startOn(world, used, random)!;
+
+      used.forEach((other) =>
+        expect(civ1Distance(tile, other)).to.be.at.least(10)
+      );
+
+      used.push(tile);
+    });
+
+    expect(used).length(5);
   });
 
   it('should not start on a small island while a large landmass has room', async (): Promise<void> => {
@@ -102,6 +153,70 @@ describe('player:pick-start-tile', (): void => {
 
       expect(tile).to.be.instanceOf(Tile);
       expect(isContinent(tile!)).to.equal(false);
+    });
+  });
+
+  it('should never start on a hut, or near the edges of the map', async (): Promise<void> => {
+    const { world } = await setUp(),
+      goodyHutRegistry = new GoodyHutRegistry(),
+      hut = world.get(5, 2);
+
+    goodyHutRegistry.register(new GoodyHut(hut, new RuleRegistry()));
+
+    const picked = new Set(
+      randomValues.map((random) => startOn(world, [], random, goodyHutRegistry))
+    );
+
+    expect(picked.has(hut)).false;
+    // 12 rows: v474.05's 8 rows in 50 at each pole is 1 here. 20 columns: its 8 columns in 80 at each side is 2.
+    expect(
+      [...picked].some(
+        (tile) => tile.y() < 1 || tile.y() > 10 || tile.x() < 2 || tile.x() > 17
+      )
+    ).false;
+    expect(picked.size).above(10);
+  });
+
+  it('should start on the best land while there is land worth 12', async (): Promise<void> => {
+    // Grassland, 36 squares of it, with a column of Desert to the east, which scores 0.
+    const terrainFeatureRegistry = new TerrainFeatureRegistry(),
+      world = await new World(
+        new Loader(
+          height,
+          width,
+          Array.from({ length: width * height }, (_, i): [Terrain] => {
+            const x = i % width,
+              y = Math.floor(i / width);
+
+            if (!isLand(x, y)) {
+              return [new Ocean()];
+            }
+
+            return [x < 9 ? new Grassland() : new Desert()];
+          }),
+          terrainFeatureRegistry
+        ),
+        new RuleRegistry(),
+        new LandMassRegistry()
+      ).build();
+
+    expect(
+      world
+        .entries()
+        .some((tile) => siteValue(tile, terrainFeatureRegistry) >= 12)
+    ).true;
+
+    randomValues.forEach((random) => {
+      const tile = startOn(
+        world,
+        [],
+        random,
+        new GoodyHutRegistry(),
+        terrainFeatureRegistry
+      )!;
+
+      expect(tile.terrain()).instanceOf(Grassland);
+      expect(siteValue(tile, terrainFeatureRegistry)).to.be.at.least(12);
     });
   });
 

@@ -1,33 +1,77 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRules = exports.minimumBuildableTiles = void 0;
+exports.getRules = exports.pickStartTile = exports.minimumBuildableTiles = void 0;
 const EarthStartTileRegistry_1 = require("@civ-clone/civ1-earth-generator/EarthStartTileRegistry");
 const Engine_1 = require("@civ-clone/core-engine/Engine");
-const Yields_1 = require("../../Yields");
+const GoodyHutRegistry_1 = require("@civ-clone/core-goody-hut/GoodyHutRegistry");
 const Terrains_1 = require("../../Terrains");
+const TerrainFeatureRegistry_1 = require("@civ-clone/core-terrain-feature/TerrainFeatureRegistry");
 const EarthStartTile_1 = require("@civ-clone/civ1-earth-generator/EarthStartTile");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const PickStartTile_1 = require("@civ-clone/core-world-generator/Rules/PickStartTile");
-const StartTilePicker_1 = require("@civ-clone/base-world-start/lib/StartTilePicker");
 const civ1Distance_1 = require("../../lib/civ1Distance");
 const earth_1 = require("../../lib/earth");
+const siteValue_1 = require("../../lib/siteValue");
 const core_random_1 = require("@civ-clone/core-random");
 // v474.05 only starts a civilization on a continent with at least this many
 // Grassland, Plains or River tiles.
 exports.minimumBuildableTiles = 32;
-// One picker for every world, so each is ranked once: on Grassland, Plains or River, by the food, production and trade
-//  around it, at least 4 apart.
-const picker = new StartTilePicker_1.default({
-    TerrainTypes: [Terrains_1.Grassland, Terrains_1.Plains, Terrains_1.River],
-    weights: [
-        [Yields_1.Food, 8],
-        [Yields_1.Production, 3],
-        [Yields_1.Trade, 1],
-    ],
-    minimumRoom: exports.minimumBuildableTiles,
-    tooClose: (startSquare, tile) => (0, civ1Distance_1.default)(startSquare, tile) <= 4,
-});
-const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, engine = Engine_1.instance, randomNumberGenerator = core_random_1.instance) => [
+const isStartTerrain = (tile) => [Terrains_1.Grassland, Terrains_1.Plains, Terrains_1.River].some((TerrainType) => tile.terrain() instanceof TerrainType);
+/**
+ * Where the next civilization starts, as v474.05 looks for it (civd `NEWGAME.C` ~238): a square of land with no hut,
+ * worth at least 12 as a city site (`lib/siteValue`), at least 10 from every start square already used, on a continent
+ * with 32 Grassland, Plains or River squares, and away from the map's edges. Its 2,000 random tries relax the site by
+ * 1 every 32, and the distance and the room by 1 every 64. Here each step is tried in turn, choosing at random among the
+ * squares that pass, as civ1-game-end's `respawnSite` does (civ-clone/web-renderer#289). `undefined` when no square
+ * passes even the last step: no land away from the edges, with no hut and no start on it, on a continent with any
+ * Grassland, Plains or River.
+ */
+const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator) => {
+    const height = world.height(), width = world.width(), 
+    // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
+    //  this map.
+    xMargin = Math.floor((width * 8) / 80), yMargin = Math.floor((height * 8) / 50), huts = new Set(goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())), room = new Map(world
+        .landMasses()
+        .map((landMass) => [
+        landMass,
+        landMass.tiles().filter(isStartTerrain).length,
+    ])), land = world
+        .landMasses()
+        .flatMap((landMass) => landMass.tiles().map((tile) => [tile, landMass]))
+        .filter(([tile]) => tile.isLand() &&
+        tile.x() >= xMargin &&
+        tile.x() < width - xMargin &&
+        tile.y() >= yMargin &&
+        tile.y() < height - yMargin &&
+        !huts.has(tile) &&
+        // Never on another's start square, which v474.05 would take once the distance it asks for reaches 0.
+        !usedStartSquares.includes(tile)), values = new Map(land.map(([tile]) => [
+        tile,
+        (0, siteValue_1.default)(tile, terrainFeatureRegistry),
+    ])), nearest = new Map(land.map(([tile]) => [
+        tile,
+        usedStartSquares.reduce((nearest, startSquare) => Math.min(nearest, (0, civ1Distance_1.default)(tile, startSquare)), Infinity),
+    ]));
+    for (let tries = 0; tries <= 2000; tries += 32) {
+        const minimumValue = 12 - Math.floor(tries / 32), minimumDistance = 10 - Math.floor(tries / 64), minimumRoom = exports.minimumBuildableTiles - Math.floor(tries / 64), candidates = land
+            .filter(([tile, landMass]) => {
+            var _a;
+            return ((_a = room.get(landMass)) !== null && _a !== void 0 ? _a : 0) >= minimumRoom &&
+                values.get(tile) >= minimumValue &&
+                nearest.get(tile) >= minimumDistance;
+        })
+            .map(([tile]) => tile);
+        if (candidates.length > 0) {
+            return candidates[Math.floor(candidates.length * randomNumberGenerator())];
+        }
+    }
+    return undefined;
+};
+exports.pickStartTile = pickStartTile;
+// The worlds start squares have been looked for on: the client shows that it's happening (`world:generate-start-tiles`)
+//  once per world.
+const announced = new WeakSet();
+const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, engine = Engine_1.instance, randomNumberGenerator = core_random_1.instance, goodyHutRegistry = GoodyHutRegistry_1.instance, terrainFeatureRegistry = TerrainFeatureRegistry_1.instance) => [
     new PickStartTile_1.default(new Effect_1.default((world, player, usedStartSquares) => {
         if ((0, earth_1.default)(world)) {
             try {
@@ -48,7 +92,13 @@ const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, en
                     .filter((tile) => tile !== null));
             }
         }
-        return picker.pick(world, usedStartSquares, engine, randomNumberGenerator);
+        if (!announced.has(world)) {
+            announced.add(world);
+            engine.emit('world:generate-start-tiles');
+        }
+        // core-world-generator's rule is typed for a `Tile`. With none, the game's `seatPlayers` stops with "Not enough
+        //  `startingSquare`s", as it did when the old picker found none.
+        return (0, exports.pickStartTile)(world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator);
     })),
 ];
 exports.getRules = getRules;
