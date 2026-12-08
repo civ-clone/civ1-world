@@ -172,7 +172,11 @@ describe('global warming', (): void => {
       ...removed(tileImprovementRegistry)
     );
 
-    ['world:global-warming', 'world:global-warming-warning'].forEach((event) =>
+    [
+      'world:global-warming',
+      'world:global-warming-warning',
+      'goody-hut:removed',
+    ].forEach((event) =>
       engine.on(event, (...args: unknown[]) => events.push([event, ...args]))
     );
 
@@ -285,6 +289,7 @@ describe('global warming', (): void => {
 
   it('should take the Irrigation and Mine off a flooded square, leave a drought’s, and remove the huts on both', async (): Promise<void> => {
     const {
+        events,
         goodyHutRegistry,
         pollute,
         round,
@@ -330,6 +335,12 @@ describe('global warming', (): void => {
     expect(desertPicked.terrain()).instanceOf(Desert);
     expect(goodyHutRegistry.getByTile(desertPicked)).equal(null);
     expect(goodyHutRegistry.getByTile(desertSpared)).not.equal(null);
+    // Each hut that went is told of, the one on the unchanged Desert included.
+    expect(
+      events
+        .filter(([event]) => event === 'goody-hut:removed')
+        .map(([, hut]) => (hut as GoodyHut).tile())
+    ).members([flooded, dried, desertPicked]);
   });
 
   // civ1-enhanced's "special resources at random", whose rules carry a square's special across a change.

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRules = exports.WARMED_TERRAIN_RULE = exports.WARMING_STRIKE_RULE = exports.WARMING_WARNING_RULE = exports.WARMING_LEVEL_RULE = exports.WARMING_TARGET_RULE = exports.GLOBAL_WARMING_RULE = void 0;
+exports.getRules = exports.WARMED_TERRAIN_RULE = exports.WARMING_STRIKE_RULE = exports.WARMING_WARNING_RULE = exports.WARMING_LEVEL_RULE = exports.WARMING_TARGET_RULE = exports.GLOBAL_WARMING_RULE = exports.GOODY_HUT_REMOVED = void 0;
 const globalWarming_1 = require("../../lib/globalWarming");
 const level_1 = require("@civ-clone/base-global-warming/lib/level");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
@@ -14,6 +14,8 @@ const WarmingStrike_1 = require("@civ-clone/base-global-warming/Rules/WarmingStr
 const WarmingTarget_1 = require("@civ-clone/base-global-warming/Rules/WarmingTarget");
 const WarmingWarning_1 = require("@civ-clone/base-global-warming/Rules/WarmingWarning");
 const globalWarming_2 = require("@civ-clone/base-global-warming/lib/globalWarming");
+/** Emitted for each hut a warming removes, with the hut. */
+exports.GOODY_HUT_REMOVED = 'goody-hut:removed';
 exports.GLOBAL_WARMING_RULE = 'civ1-world:turn/end/global-warming';
 exports.WARMING_TARGET_RULE = 'civ1-world:global-warming/target';
 exports.WARMING_LEVEL_RULE = 'civ1-world:global-warming/level';
@@ -59,6 +61,9 @@ const getRules = (engine, goodyHutRegistry, pendingEffectRegistry, ruleRegistry,
             const hut = goodyHutRegistry.getByTile(tile);
             if (hut !== null) {
                 goodyHutRegistry.unregister(hut);
+                // The square may not be among the warming's changed ones (a Desert that stayed Desert), so a client is told
+                //  of each hut that goes.
+                engine.emit(exports.GOODY_HUT_REMOVED, hut);
             }
         });
     })),

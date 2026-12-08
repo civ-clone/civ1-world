@@ -6,6 +6,8 @@ import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { TileImprovementRegistry } from '@civ-clone/core-tile-improvement/TileImprovementRegistry';
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
 import World from '@civ-clone/core-world/World';
+/** Emitted for each hut a warming removes, with the hut. */
+export declare const GOODY_HUT_REMOVED = 'goody-hut:removed';
 export declare const GLOBAL_WARMING_RULE = 'civ1-world:turn/end/global-warming';
 export declare const WARMING_TARGET_RULE = 'civ1-world:global-warming/target';
 export declare const WARMING_LEVEL_RULE = 'civ1-world:global-warming/level';

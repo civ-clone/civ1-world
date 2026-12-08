@@ -32,6 +32,9 @@ import WarmingWarning from '@civ-clone/base-global-warming/Rules/WarmingWarning'
 import World from '@civ-clone/core-world/World';
 import updateGlobalWarming from '@civ-clone/base-global-warming/lib/globalWarming';
 
+/** Emitted for each hut a warming removes, with the hut. */
+export const GOODY_HUT_REMOVED = 'goody-hut:removed';
+
 export const GLOBAL_WARMING_RULE = 'civ1-world:turn/end/global-warming';
 export const WARMING_TARGET_RULE = 'civ1-world:global-warming/target';
 export const WARMING_LEVEL_RULE = 'civ1-world:global-warming/level';
@@ -107,6 +110,10 @@ export const getRules = (
 
         if (hut !== null) {
           goodyHutRegistry.unregister(hut);
+
+          // The square may not be among the warming's changed ones (a Desert that stayed Desert), so a client is told
+          //  of each hut that goes.
+          engine.emit(GOODY_HUT_REMOVED, hut);
         }
       });
     })
