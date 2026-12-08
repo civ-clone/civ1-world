@@ -189,6 +189,8 @@ describe('player:pick-start-tile', (): void => {
       ).to.equal(5);
       // More room asked for than the continent's 40 squares: it still gets there, as the room asked relaxes.
       expect(isContinent(site(random, { room: 48 })!)).to.equal(true);
+      // So much more that 2,000 tries, which relax it by 31, never come down to 40: nowhere.
+      expect(site(random, { room: 72 })).to.equal(undefined);
     });
   });
 
