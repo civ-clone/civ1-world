@@ -36,54 +36,68 @@ const isStartTerrain = (tile: Tile): boolean =>
     (TerrainType) => tile.terrain() instanceof TerrainType
   );
 
+export type SiteOptions = {
+  width: number;
+  height: number;
+  landMasses: LandMass[];
+  // The squares to keep away from: the start squares already used, or the cities there are. Never one of them.
+  away: Tile[];
+  goodyHutRegistry: GoodyHutRegistry;
+  terrainFeatureRegistry: TerrainFeatureRegistry;
+  randomNumberGenerator: () => number;
+  // The Grassland, Plains or River squares a continent needs to start with: `minimumBuildableTiles` unless given.
+  room?: number;
+  // Squares that are never taken, whatever else they have.
+  excludes?: (tile: Tile, landMass: LandMass) => boolean;
+};
+
 /**
- * Where the next civilization starts, as v474.05 looks for it (civd `NEWGAME.C` ~238): a square of land with no hut,
- * worth at least 12 as a city site (`lib/siteValue`), at least 10 from every start square already used, on a continent
- * with 32 Grassland, Plains or River squares, and away from the map's edges. Its 2,000 random tries relax the site by
- * 1 every 32, and the distance and the room by 1 every 64. Here each step is tried in turn, choosing at random among the
- * squares that pass, as civ1-game-end's `respawnSite` does (civ-clone/web-renderer#289). `undefined` when no square
- * passes even the last step: no land away from the edges, with no hut and no start on it, on a continent with any
- * Grassland, Plains or River.
+ * Where a civilization is put, as v474.05 looks for it (civd `NEWGAME.C` ~238, `init_civ`, the one loop for a start and
+ * for a civilization coming back): a square of land with no hut, worth at least 12 as a city site (`lib/siteValue`), at
+ * least 10 from every square of `away`, on a continent with `room` Grassland, Plains or River squares, and away from
+ * the map's edges. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
+ * Here each step is tried in turn, choosing at random among the squares that pass (civ-clone/web-renderer#289).
+ * `undefined` when no square passes even the last step.
  */
-export const pickStartTile = (
-  world: World,
-  usedStartSquares: Tile[],
-  goodyHutRegistry: GoodyHutRegistry,
-  terrainFeatureRegistry: TerrainFeatureRegistry,
-  randomNumberGenerator: () => number
-): Tile | undefined => {
-  const height = world.height(),
-    width = world.width(),
-    // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
-    //  this map.
-    xMargin = Math.floor((width * 8) / 80),
+export const pickSite = ({
+  width,
+  height,
+  landMasses,
+  away,
+  goodyHutRegistry,
+  terrainFeatureRegistry,
+  randomNumberGenerator,
+  room: roomAsked = minimumBuildableTiles,
+  excludes = (): boolean => false,
+}: SiteOptions): Tile | undefined => {
+  // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
+  //  this map.
+  const xMargin = Math.floor((width * 8) / 80),
     yMargin = Math.floor((height * 8) / 50),
     huts = new Set<Tile>(
       goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())
     ),
     room = new Map<LandMass, number>(
-      world
-        .landMasses()
-        .map((landMass: LandMass) => [
-          landMass,
-          landMass.tiles().filter(isStartTerrain).length,
-        ])
+      landMasses.map((landMass: LandMass) => [
+        landMass,
+        landMass.tiles().filter(isStartTerrain).length,
+      ])
     ),
-    land = world
-      .landMasses()
+    land = landMasses
       .flatMap((landMass: LandMass): [Tile, LandMass][] =>
         landMass.tiles().map((tile: Tile): [Tile, LandMass] => [tile, landMass])
       )
       .filter(
-        ([tile]): boolean =>
+        ([tile, landMass]): boolean =>
           tile.isLand() &&
           tile.x() >= xMargin &&
           tile.x() < width - xMargin &&
           tile.y() >= yMargin &&
           tile.y() < height - yMargin &&
           !huts.has(tile) &&
-          // Never on another's start square, which v474.05 would take once the distance it asks for reaches 0.
-          !usedStartSquares.includes(tile)
+          // Never on one of them, which v474.05 would take once the distance it asks for reaches 0.
+          !away.includes(tile) &&
+          !excludes(tile, landMass)
       ),
     values = new Map<Tile, number>(
       land.map(([tile]): [Tile, number] => [
@@ -94,9 +108,9 @@ export const pickStartTile = (
     nearest = new Map<Tile, number>(
       land.map(([tile]): [Tile, number] => [
         tile,
-        usedStartSquares.reduce(
-          (nearest: number, startSquare: Tile): number =>
-            Math.min(nearest, civ1Distance(tile, startSquare)),
+        away.reduce(
+          (nearest: number, other: Tile): number =>
+            Math.min(nearest, civ1Distance(tile, other)),
           Infinity
         ),
       ])
@@ -105,7 +119,7 @@ export const pickStartTile = (
   for (let tries = 0; tries <= 2000; tries += 32) {
     const minimumValue = 12 - Math.floor(tries / 32),
       minimumDistance = 10 - Math.floor(tries / 64),
-      minimumRoom = minimumBuildableTiles - Math.floor(tries / 64),
+      minimumRoom = roomAsked - Math.floor(tries / 64),
       candidates = land
         .filter(
           ([tile, landMass]): boolean =>
@@ -124,6 +138,28 @@ export const pickStartTile = (
 
   return undefined;
 };
+
+/**
+ * Where the next civilization starts (`pickSite`): at least 10 from every start square already used, on a continent
+ * with 32 Grassland, Plains or River squares. `undefined` when no square passes even the last step: no land away from
+ * the edges, with no hut and no start on it, on a continent with any Grassland, Plains or River.
+ */
+export const pickStartTile = (
+  world: World,
+  usedStartSquares: Tile[],
+  goodyHutRegistry: GoodyHutRegistry,
+  terrainFeatureRegistry: TerrainFeatureRegistry,
+  randomNumberGenerator: () => number
+): Tile | undefined =>
+  pickSite({
+    width: world.width(),
+    height: world.height(),
+    landMasses: world.landMasses(),
+    away: usedStartSquares,
+    goodyHutRegistry,
+    terrainFeatureRegistry,
+    randomNumberGenerator,
+  });
 
 // The worlds start squares have been looked for on: the client shows that it's happening (`world:generate-start-tiles`)
 //  once per world.
