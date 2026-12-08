@@ -307,13 +307,10 @@ describe('global warming', (): void => {
       )
     );
     tileImprovementRegistry.register(new Mine(flooded, ruleRegistry));
-    // Two of the Desert strip's squares: one a drought picks (hash 0) and leaves Desert, one it doesn't.
-    const desertPicked = [13, 14, 15, 16]
-        .map((x) => world.get(x, 30))
-        .find((tile) => droughtHash(tile.x(), tile.y()) === 0)!,
-      desertSpared = [13, 14, 15, 16]
-        .map((x) => world.get(x, 30))
-        .find((tile) => droughtHash(tile.x(), tile.y()) !== 0)!;
+    // Two of the Desert strip's middle squares, each with 6 neighbours Ocean: (14, 30), whose hash is 0, a drought
+    //  picks and leaves Desert; (15, 30) it doesn't.
+    const desertPicked = world.get(14, 30),
+      desertSpared = world.get(15, 30);
 
     [flooded, dried, spared, desertPicked, desertSpared].forEach((tile) =>
       goodyHutRegistry.register(new GoodyHut(tile, ruleRegistry))
