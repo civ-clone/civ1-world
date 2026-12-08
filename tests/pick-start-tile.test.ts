@@ -19,6 +19,7 @@ import civ1Distance from '../lib/civ1Distance';
 import { expect } from 'chai';
 import isEarth from '../lib/earth';
 import pickStartTile, {
+  pickSite,
   pickStartTile as pickStartTileOn,
 } from '../Rules/Player/pick-start-tile';
 import { instance as earthStartTileRegistryInstance } from '@civ-clone/civ1-earth-generator/EarthStartTileRegistry';
@@ -153,6 +154,43 @@ describe('player:pick-start-tile', (): void => {
 
       expect(tile).to.be.instanceOf(Tile);
       expect(isContinent(tile!)).to.equal(false);
+    });
+  });
+
+  // civ-clone/web-renderer#1647: the same loop puts a civilization that comes back, with less room asked for as the
+  //  game goes on and some squares ruled out.
+  it('should pick a site with the room asked for, and never a square ruled out', async (): Promise<void> => {
+    const { world } = await setUp(),
+      site = (
+        random: number,
+        options: Partial<Parameters<typeof pickSite>[0]> = {}
+      ): Tile | undefined =>
+        pickSite({
+          width: world.width(),
+          height: world.height(),
+          landMasses: world.landMasses(),
+          away: [],
+          goodyHutRegistry: new GoodyHutRegistry(),
+          terrainFeatureRegistry: new TerrainFeatureRegistry(),
+          randomNumberGenerator: () => random,
+          ...options,
+        });
+
+    randomValues.forEach((random) => {
+      // The continent ruled out: the islands, as when it is full.
+      expect(
+        isContinent(
+          site(random, { excludes: (tile: Tile) => isContinent(tile) })!
+        )
+      ).to.equal(false);
+      // Squares ruled out one by one.
+      expect(
+        site(random, { excludes: (tile: Tile) => tile.x() !== 5 })!.x()
+      ).to.equal(5);
+      // More room asked for than the continent's 40 squares: it still gets there, as the room asked relaxes.
+      expect(isContinent(site(random, { room: 48 })!)).to.equal(true);
+      // So much more that 2,000 tries, which relax it by 31, never come down to 40: nowhere.
+      expect(site(random, { room: 72 })).to.equal(undefined);
     });
   });
 
