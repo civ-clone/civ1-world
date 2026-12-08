@@ -194,6 +194,42 @@ describe('player:pick-start-tile', (): void => {
     });
   });
 
+  // civ-clone/web-renderer#1756: a continent's room is counted away from the map's outer 2 columns and rows, as
+  //  v474.05's `score_sites` counts it.
+  it("should leave the map's outer squares out of a continent's room", async (): Promise<void> => {
+    // 80 × 50: a strip along row 20 from the west edge, 16 of its squares in from the edge, joined to 68 squares in
+    //  the two westmost columns.
+    const onStrip = (x: number, y: number): boolean =>
+        (y === 20 && x < 18) || (x < 2 && y >= 8 && y < 42),
+      world = await new World(
+        new Loader(
+          50,
+          80,
+          Array.from({ length: 80 * 50 }, (_, i): [Terrain] => [
+            onStrip(i % 80, Math.floor(i / 80)) ? new Grassland() : new Ocean(),
+          ]),
+          new TerrainFeatureRegistry()
+        ),
+        new RuleRegistry(),
+        new LandMassRegistry()
+      ).build(),
+      site = (room: number): Tile | undefined =>
+        pickSite({
+          width: world.width(),
+          height: world.height(),
+          landMasses: world.landMasses(),
+          away: [],
+          goodyHutRegistry: new GoodyHutRegistry(),
+          terrainFeatureRegistry: new TerrainFeatureRegistry(),
+          randomNumberGenerator: () => 0,
+          room,
+        });
+
+    // The room asked relaxes by 31 at most: 47 comes down to the 16 counted, 48 never does, though the land has 84.
+    expect(site(47)).to.be.instanceOf(Tile);
+    expect(site(48)).to.equal(undefined);
+  });
+
   it('should never start on a hut, or near the edges of the map', async (): Promise<void> => {
     const { world } = await setUp(),
       goodyHutRegistry = new GoodyHutRegistry(),

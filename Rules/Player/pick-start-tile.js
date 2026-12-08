@@ -28,9 +28,19 @@ const isStartTerrain = (tile) => [Terrains_1.Grassland, Terrains_1.Plains, Terra
 const pickSite = ({ width, height, landMasses, away, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator, room: roomAsked = exports.minimumBuildableTiles, excludes = () => false, }) => {
     // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
     //  this map.
-    const xMargin = Math.floor((width * 8) / 80), yMargin = Math.floor((height * 8) / 50), huts = new Set(goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())), room = new Map(landMasses.map((landMass) => [
+    const xMargin = Math.floor((width * 8) / 80), yMargin = Math.floor((height * 8) / 50), huts = new Set(goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())), 
+    // A continent's room leaves out the outer 2 columns and rows, as v474.05 counts it over x 2-77 and y 2-47 (civd
+    //  `WORLDGEN.C` `score_sites`), scaled to this map. v474.05 counts it once, as the world is made: here it is the
+    //  land as it stands, so terrain changed in play counts (civ-clone/web-renderer#1756).
+    xRoomMargin = Math.floor((width * 2) / 80), yRoomMargin = Math.floor((height * 2) / 50), room = new Map(landMasses.map((landMass) => [
         landMass,
-        landMass.tiles().filter(isStartTerrain).length,
+        landMass
+            .tiles()
+            .filter((tile) => isStartTerrain(tile) &&
+            tile.x() >= xRoomMargin &&
+            tile.x() < width - xRoomMargin &&
+            tile.y() >= yRoomMargin &&
+            tile.y() < height - yRoomMargin).length,
     ])), land = landMasses
         .flatMap((landMass) => landMass.tiles().map((tile) => [tile, landMass]))
         .filter(([tile, landMass]) => tile.isLand() &&
