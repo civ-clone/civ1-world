@@ -33,8 +33,10 @@ const warmedTile = (tile, warmings) => (0, globalWarming_1.warmed)(tile.terrain(
 //    to 0. A flooded square loses its Irrigation and Mine (`Rules/Tile/terrain-changed`), and a hut on a square the
 //    warming picked goes, where the terrain stayed as it was too.
 const getRules = (engine, goodyHutRegistry, pendingEffectRegistry, ruleRegistry, tileImprovementRegistry, turn, world) => [
-    // After the round's other `End` rules (`Low`): v474.05 updates it last, after the Barbarians' uprising.
+    // After the round's other `End` rules (`Low`). v474.05 updates it after the Barbarians' uprising, which here comes
+    //  as the next round starts: neither reads the other.
     new End_1.default(exports.GLOBAL_WARMING_RULE, new Priorities_1.Low(), new Effect_1.default(() => {
+        var _a, _b, _c;
         const update = (0, globalWarming_2.default)({
             Pollution: TileImprovements_1.Pollution,
             engine,
@@ -49,7 +51,7 @@ const getRules = (engine, goodyHutRegistry, pendingEffectRegistry, ruleRegistry,
         }
         // The squares this warming picked: those that changed, and the Desert a drought left as Desert. Ocean never
         //  changes, and a Desert only by flooding, so asking again after the change finds the same ones.
-        const map = world(), picked = new Set([
+        const map = (_c = (_a = world()) !== null && _a !== void 0 ? _a : (_b = update.squares[0]) === null || _b === void 0 ? void 0 : _b.map()) !== null && _c !== void 0 ? _c : null, picked = new Set([
             ...update.changed,
             ...(map === null ? [] : map.entries()).filter((tile) => warmedTile(tile, update.warmings - 1).touched),
         ]);

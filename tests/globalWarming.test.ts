@@ -32,7 +32,11 @@ import World from '@civ-clone/core-world/World';
 import { expect } from 'chai';
 import { globalWarmingState } from '@civ-clone/base-global-warming/lib/state';
 import removed from '../Rules/TileImprovement/removed';
-import terrainChanged from '../Rules/Tile/terrain-changed';
+import terrainChanged, {
+  getRandomFeatureRules,
+} from '../Rules/Tile/terrain-changed';
+import { Game, Gems, Horse, Oasis, Oil, Shield } from '../TerrainFeatures';
+import TerrainFeature from '@civ-clone/core-terrain-feature/TerrainFeature';
 
 // civ-clone/web-renderer#365
 describe('global warming', (): void => {
@@ -116,8 +120,8 @@ describe('global warming', (): void => {
     ]);
   });
 
-  // An 80 × 50 world of Ocean with an island of Plains at x 10-29, y 10-19, and a single square of Grassland in the
-  //  sea at (40, 40).
+  // An 80 × 50 world of Ocean with an island of Plains at x 10-29, y 10-19, a single square of Grassland in the sea at
+  //  (40, 40), and a strip of four Desert squares at x 13-16, y 30, too thin to flood in a first warming.
   const setUp = async () => {
     const ruleRegistry = new RuleRegistry(),
       tileImprovementRegistry = new TileImprovementRegistry(),
@@ -137,6 +141,8 @@ describe('global warming', (): void => {
             return [
               x === 40 && y === 40
                 ? new Grassland()
+                : y === 30 && x >= 13 && x <= 16
+                ? new Desert()
                 : x >= 10 && x < 30 && y >= 10 && y < 20
                 ? new Plains()
                 : new Ocean(),
@@ -301,7 +307,15 @@ describe('global warming', (): void => {
       )
     );
     tileImprovementRegistry.register(new Mine(flooded, ruleRegistry));
-    [flooded, dried, spared].forEach((tile) =>
+    // Two of the Desert strip's squares: one a drought picks (hash 0) and leaves Desert, one it doesn't.
+    const desertPicked = [13, 14, 15, 16]
+        .map((x) => world.get(x, 30))
+        .find((tile) => droughtHash(tile.x(), tile.y()) === 0)!,
+      desertSpared = [13, 14, 15, 16]
+        .map((x) => world.get(x, 30))
+        .find((tile) => droughtHash(tile.x(), tile.y()) !== 0)!;
+
+    [flooded, dried, spared, desertPicked, desertSpared].forEach((tile) =>
       goodyHutRegistry.register(new GoodyHut(tile, ruleRegistry))
     );
 
@@ -316,5 +330,58 @@ describe('global warming', (): void => {
     expect(goodyHutRegistry.getByTile(flooded)).equal(null);
     expect(goodyHutRegistry.getByTile(dried)).equal(null);
     expect(goodyHutRegistry.getByTile(spared)).not.equal(null);
+    expect(desertPicked.terrain()).instanceOf(Desert);
+    expect(goodyHutRegistry.getByTile(desertPicked)).equal(null);
+    expect(goodyHutRegistry.getByTile(desertSpared)).not.equal(null);
+  });
+
+  // civ1-enhanced's "special resources at random", whose rules carry a square's special across a change.
+  it('should carry a special onto the new terrain with special resources at random, and roll for nothing', (): void => {
+    const change = (
+      From: typeof Terrain,
+      To: typeof Terrain,
+      Special: typeof TerrainFeature | null
+    ): (typeof TerrainFeature)[] => {
+      const ruleRegistry = new RuleRegistry(),
+        terrainFeatureRegistry = new TerrainFeatureRegistry(),
+        from = new From(),
+        tile = new Tile(
+          0,
+          0,
+          from,
+          { height: () => 50, seed: () => 0 } as unknown as World,
+          ruleRegistry
+        );
+      let drawn = 0;
+
+      ruleRegistry.register(
+        ...getRandomFeatureRules(terrainFeatureRegistry, () => {
+          drawn++;
+
+          return 0;
+        })
+      );
+
+      if (Special !== null) {
+        terrainFeatureRegistry.register(new Special(from));
+      }
+
+      tile.setTerrain(new To());
+
+      expect(drawn).equal(0);
+      expect(terrainFeatureRegistry.getByTerrain(from)).eql([]);
+
+      return terrainFeatureRegistry
+        .getByTerrain(tile.terrain())
+        .map((feature) => feature.constructor as typeof TerrainFeature);
+    };
+
+    expect(change(Plains, Swamp, Horse)).eql([Oil]);
+    expect(change(Desert, Swamp, Oasis)).eql([Oil]);
+    expect(change(Grassland, Swamp, Shield)).eql([]);
+    expect(change(Forest, Jungle, Game)).eql([Gems]);
+    expect(change(Plains, Desert, Horse)).eql([Oasis]);
+    expect(change(Grassland, Plains, Shield)).eql([]);
+    expect(change(Plains, Swamp, null)).eql([]);
   });
 });

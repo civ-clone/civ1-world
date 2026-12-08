@@ -7,6 +7,7 @@ export declare const FOREST_TO_PLAINS =
   'civ1-world:terrain-changed/forest-to-plains';
 export declare const TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 export declare const TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
+export declare const WARMED = 'civ1-world:terrain-changed/warmed';
 export declare const CLEAR_IRRIGATION_AND_MINE =
   'civ1-world:terrain-changed/clear-irrigation-and-mine';
 export declare const PATTERNED_TERRAIN_CHANGED =

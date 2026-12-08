@@ -71,7 +71,8 @@ export const getRules = (
   turn: Turn,
   world: () => World | null
 ): Rule<any, any>[] => [
-  // After the round's other `End` rules (`Low`): v474.05 updates it last, after the Barbarians' uprising.
+  // After the round's other `End` rules (`Low`). v474.05 updates it after the Barbarians' uprising, which here comes
+  //  as the next round starts: neither reads the other.
   new End(
     GLOBAL_WARMING_RULE,
     new Low(),
@@ -92,7 +93,7 @@ export const getRules = (
 
       // The squares this warming picked: those that changed, and the Desert a drought left as Desert. Ocean never
       //  changes, and a Desert only by flooding, so asking again after the change finds the same ones.
-      const map = world(),
+      const map = world() ?? update.squares[0]?.map() ?? null,
         picked = new Set<Tile>([
           ...update.changed,
           ...(map === null ? [] : map.entries()).filter(

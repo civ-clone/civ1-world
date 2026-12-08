@@ -6,7 +6,7 @@ import {
   Plains,
   Swamp,
 } from '../../Terrains';
-import { Game, Horse, Shield } from '../../TerrainFeatures';
+import { Game, Gems, Horse, Oasis, Oil, Shield } from '../../TerrainFeatures';
 import {
   PlayerRegistry,
   instance as playerRegistryInstance,
@@ -49,11 +49,27 @@ import changesTerrain from '@civ-clone/base-terrain-feature/lib/changesTerrain';
 export const FOREST_TO_PLAINS = 'civ1-world:terrain-changed/forest-to-plains';
 export const TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 export const TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
+export const WARMED = 'civ1-world:terrain-changed/warmed';
 export const CLEAR_IRRIGATION_AND_MINE =
   'civ1-world:terrain-changed/clear-irrigation-and-mine';
 export const PATTERNED_TERRAIN_CHANGED =
   'civ1-world:terrain-changed/patterned-features';
 export const CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
+
+// The changes global warming makes that no unit does, and the special each new terrain has for a square that had one.
+//  Forest to Plains is a unit's change too (`FOREST_TO_PLAINS`).
+const warmedSpecials: [
+  typeof Terrain,
+  typeof Terrain,
+  typeof TerrainFeature | null
+][] = [
+  [Desert, Swamp, Oil],
+  [Plains, Swamp, Oil],
+  [Grassland, Swamp, Oil],
+  [Forest, Jungle, Gems],
+  [Plains, Desert, Oasis],
+  [Grassland, Plains, null],
+];
 
 /**
  * A `TerrainChanged` effect for a unit converting a square's terrain: the new
@@ -167,6 +183,42 @@ export const getRandomFeatureRules = (
               .forEach((rule: Feature): void => rule.process(Shield, to));
 
             return [];
+          }
+        )
+      )
+    ),
+    // A square global warming changes (`Rules/Turn/global-warming`): its special stays with it as the new terrain's
+    //  own, where that has one (a flooded square's Oil, a flooded Forest's Gems, a dried Plains' Oasis), and whatever
+    //  the new terrain rolled when it was made is taken off, so a warming rolls for nothing. A Grassland's Shield
+    //  isn't a special, and Plains made of a Grassland or a Forest by drought keep none.
+    new TerrainChanged(
+      WARMED,
+      new High(),
+      new Criterion((tile: Tile, from: Terrain, to: Terrain): boolean =>
+        warmedSpecials.some(([From, To]): boolean =>
+          changesTerrain([From], [To])(tile, from, to)
+        )
+      ),
+      new Effect(
+        convertFeatures(
+          terrainFeatureRegistry,
+          (
+            features: TerrainFeature[],
+            to: Terrain,
+            from: Terrain,
+            tile: Tile
+          ): TerrainFeature[] => {
+            const [, , Special] = warmedSpecials.find(([From, To]): boolean =>
+              changesTerrain([From], [To])(tile, from, to)
+            )!;
+
+            return Special !== null &&
+              features.some(
+                (feature: TerrainFeature): boolean =>
+                  !(feature instanceof Shield)
+              )
+              ? [new Special(to)]
+              : [];
           }
         )
       )

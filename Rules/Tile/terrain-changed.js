@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRules = exports.getRandomFeatureRules = exports.CLEAR_YIELD_CACHE = exports.PATTERNED_TERRAIN_CHANGED = exports.CLEAR_IRRIGATION_AND_MINE = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
+exports.getRules = exports.getRandomFeatureRules = exports.CLEAR_YIELD_CACHE = exports.PATTERNED_TERRAIN_CHANGED = exports.CLEAR_IRRIGATION_AND_MINE = exports.WARMED = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
 const Terrains_1 = require("../../Terrains");
 const TerrainFeatures_1 = require("../../TerrainFeatures");
 const PlayerRegistry_1 = require("@civ-clone/core-player/PlayerRegistry");
@@ -22,9 +22,20 @@ const changesTerrain_1 = require("@civ-clone/base-terrain-feature/lib/changesTer
 exports.FOREST_TO_PLAINS = 'civ1-world:terrain-changed/forest-to-plains';
 exports.TO_FOREST = 'civ1-world:terrain-changed/to-forest';
 exports.TO_GRASSLAND = 'civ1-world:terrain-changed/to-grassland';
+exports.WARMED = 'civ1-world:terrain-changed/warmed';
 exports.CLEAR_IRRIGATION_AND_MINE = 'civ1-world:terrain-changed/clear-irrigation-and-mine';
 exports.PATTERNED_TERRAIN_CHANGED = 'civ1-world:terrain-changed/patterned-features';
 exports.CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
+// The changes global warming makes that no unit does, and the special each new terrain has for a square that had one.
+//  Forest to Plains is a unit's change too (`FOREST_TO_PLAINS`).
+const warmedSpecials = [
+    [Terrains_1.Desert, Terrains_1.Swamp, TerrainFeatures_1.Oil],
+    [Terrains_1.Plains, Terrains_1.Swamp, TerrainFeatures_1.Oil],
+    [Terrains_1.Grassland, Terrains_1.Swamp, TerrainFeatures_1.Oil],
+    [Terrains_1.Forest, Terrains_1.Jungle, TerrainFeatures_1.Gems],
+    [Terrains_1.Plains, Terrains_1.Desert, TerrainFeatures_1.Oasis],
+    [Terrains_1.Grassland, Terrains_1.Plains, null],
+];
 /**
  * A `TerrainChanged` effect for a unit converting a square's terrain: the new
  * terrain is made before it is set, and made terrain rolls for its own
@@ -78,6 +89,17 @@ const getRandomFeatureRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1
                 .filter((rule) => rule.validate(TerrainFeatures_1.Shield, to))
                 .forEach((rule) => rule.process(TerrainFeatures_1.Shield, to));
             return [];
+        }))),
+        // A square global warming changes (`Rules/Turn/global-warming`): its special stays with it as the new terrain's
+        //  own, where that has one (a flooded square's Oil, a flooded Forest's Gems, a dried Plains' Oasis), and whatever
+        //  the new terrain rolled when it was made is taken off, so a warming rolls for nothing. A Grassland's Shield
+        //  isn't a special, and Plains made of a Grassland or a Forest by drought keep none.
+        new TerrainChanged_1.default(exports.WARMED, new Priorities_1.High(), new Criterion_1.default((tile, from, to) => warmedSpecials.some(([From, To]) => (0, changesTerrain_1.default)([From], [To])(tile, from, to))), new Effect_1.default(convertFeatures(terrainFeatureRegistry, (features, to, from, tile) => {
+            const [, , Special] = warmedSpecials.find(([From, To]) => (0, changesTerrain_1.default)([From], [To])(tile, from, to));
+            return Special !== null &&
+                features.some((feature) => !(feature instanceof TerrainFeatures_1.Shield))
+                ? [new Special(to)]
+                : [];
         }))),
     ];
 };
