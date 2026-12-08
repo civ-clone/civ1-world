@@ -77,10 +77,25 @@ export const pickSite = ({
     huts = new Set<Tile>(
       goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())
     ),
+    // A continent's room leaves out the outer 2 columns and rows, as v474.05 counts it over x 2-77 and y 2-47 (civd
+    //  `WORLDGEN.C` `score_sites`): the reach of a city's squares, so 2 on a bigger map too, and less only on a map
+    //  smaller than v474.05's. v474.05 counts it once, as the world is made: here it is the land as it stands, so
+    //  terrain changed in play counts (civ-clone/web-renderer#1756).
+    xRoomMargin = Math.min(2, Math.floor((width * 2) / 80)),
+    yRoomMargin = Math.min(2, Math.floor((height * 2) / 50)),
     room = new Map<LandMass, number>(
       landMasses.map((landMass: LandMass) => [
         landMass,
-        landMass.tiles().filter(isStartTerrain).length,
+        landMass
+          .tiles()
+          .filter(
+            (tile: Tile): boolean =>
+              isStartTerrain(tile) &&
+              tile.x() >= xRoomMargin &&
+              tile.x() < width - xRoomMargin &&
+              tile.y() >= yRoomMargin &&
+              tile.y() < height - yRoomMargin
+          ).length,
       ])
     ),
     land = landMasses
