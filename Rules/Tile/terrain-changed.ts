@@ -1,4 +1,11 @@
-import { Forest, Grassland, Jungle, Plains, Swamp } from '../../Terrains';
+import {
+  Desert,
+  Forest,
+  Grassland,
+  Jungle,
+  Plains,
+  Swamp,
+} from '../../Terrains';
 import { Game, Horse, Shield } from '../../TerrainFeatures';
 import {
   PlayerRegistry,
@@ -217,9 +224,9 @@ export const getRules = (
   // Any of those changes, made by Settlers' irrigate or mine order, takes off the square's Irrigation and Mine, as
   //  v474.05 (civd `CONTROL.C` ~555 and ~593, `unflag(6, ...)`), so neither comes back for free when the terrain is
   //  changed back (civ-clone/web-renderer#1112). Through the `Removed` rules, so the renderer is told. Other terrain
-  //  changes keep them: v474.05's global warming clears them only where the square floods. It keys on the terrain,
-  //  not on who changes it, so a global warming that turns a Forest to Plains must not come through here; Civ1 has none
-  //  yet.
+  //  changes keep them: v474.05's global warming clears them only where the square floods, to a Swamp (a Forest that
+  //  floods to Jungle has neither), and a drought leaves them. It keys on the terrain, not on who changes it: the
+  //  Forest a drought turns to Plains comes through here too, and has neither to lose.
   new TerrainChanged(
     CLEAR_IRRIGATION_AND_MINE,
     new Criterion(
@@ -230,7 +237,9 @@ export const getRules = (
           from,
           to
         ) ||
-        changesTerrain([Jungle, Swamp], [Grassland])(tile, from, to)
+        changesTerrain([Jungle, Swamp], [Grassland])(tile, from, to) ||
+        // A coast flooded by global warming (`Rules/Turn/global-warming`): nothing else makes a Swamp.
+        changesTerrain([Desert, Plains, Grassland], [Swamp])(tile, from, to)
     ),
     new Effect((tile: Tile): void =>
       tileImprovementRegistry

@@ -9,6 +9,7 @@ import removed from './Rules/TileImprovement/removed';
 import playerPickStartTile from './Rules/Player/pick-start-tile';
 import start from './Rules/Engine/start';
 import terrainChanged from './Rules/Tile/terrain-changed';
+import turnGlobalWarming from './Rules/Turn/global-warming';
 import tileYield from './Rules/Tile/yield';
 import tileYieldModifier from './Rules/Tile/yield-modifier';
 import worldBuilt from './Rules/World/built';
@@ -46,6 +47,16 @@ export const register = (game: Game): void => {
       game.rng
     ),
     ...tileYield(game.tileImprovements, game.terrainFeatures),
+    ...turnGlobalWarming(
+      game.engine,
+      game.goodyHuts,
+      game.pendingEffects,
+      game.rules,
+      game.tileImprovements,
+      game.turn,
+      // The world a warming changes: there is one, and the land masses are of it.
+      () => game.landMasses.entries()[0]?.tiles()[0]?.map() ?? null
+    ),
     ...tileYieldModifier(game.tileImprovements, game.playerGovernments),
     ...worldGeneratorPickGenerator(game.generators, game.engine, game.rng),
     // v474.05 places special resources and Grassland's Shields by position (civ-clone/web-renderer#1307). The random
