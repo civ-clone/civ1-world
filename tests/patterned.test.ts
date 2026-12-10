@@ -6,6 +6,9 @@ import {
 } from '../lib/patterned';
 import { Game as Civ1Game } from '@civ-clone/civ1-game';
 import Built from '@civ-clone/core-world/Rules/Built';
+import High from '@civ-clone/core-rule/Priorities/High';
+import { PATTERNED_FEATURES } from '../Rules/World/built';
+import Shaped from '@civ-clone/core-world/Rules/Shaped';
 import ClearJungle from '@civ-clone/base-unit-action-clear-jungle/ClearJungle';
 import Effect from '@civ-clone/core-rule/Effect';
 import Generator from '@civ-clone/core-world-generator/Generator';
@@ -173,6 +176,48 @@ describe('patterned features (civ-clone/web-renderer#1307)', (): void => {
       );
 
       register(game);
+
+      class Grass extends Generator {
+        generate(): Promise<Terrain[]> {
+          return Promise.resolve(
+            Array.from(
+              { length: 8 * 12 },
+              (): Terrain => new Grassland(game.rules)
+            )
+          );
+        }
+      }
+
+      const world = new World(new Grass(12, 8), game.rules, game.landMasses);
+
+      world.seed((): number => 0);
+      await world.build();
+
+      expect(seen).to.deep.equal([features(game, world)]);
+      expect(seen[0]).length.above(0);
+    });
+
+    it('lays them as a `Shaped` rule, keeping its id, so even a `High` `Built` rule registered first finds them', async (): Promise<void> => {
+      const game = new Civ1Game(),
+        seen: string[][] = [];
+
+      game.rules.register(
+        new Built(
+          new High(),
+          new Effect((world: World): void => {
+            seen.push(features(game, world));
+          })
+        )
+      );
+
+      register(game);
+
+      const rule = game.rules.getById(PATTERNED_FEATURES);
+
+      expect(rule).to.be.instanceOf(Shaped);
+      expect(PATTERNED_FEATURES).to.equal(
+        'civ1-world:world/built/patterned-features'
+      );
 
       class Grass extends Generator {
         generate(): Promise<Terrain[]> {

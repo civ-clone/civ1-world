@@ -36,7 +36,8 @@ export const register = (game: Game): void => {
       game.engine,
       game.rng,
       game.goodyHuts,
-      game.terrainFeatures
+      game.terrainFeatures,
+      game.rules
     ),
     ...start(game.rules, game.engine, game.landMasses),
     ...terrainChanged(

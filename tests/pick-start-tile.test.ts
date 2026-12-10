@@ -11,6 +11,9 @@ import Loader from '@civ-clone/simple-world-generator/tests/lib/Loader';
 import Player from '@civ-clone/core-player/Player';
 import PickStartTile from '@civ-clone/core-world-generator/Rules/PickStartTile';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
+import StartTileAllowed from '@civ-clone/core-world-generator/Rules/StartTileAllowed';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import TerrainFeatureRegistry from '@civ-clone/core-terrain-feature/TerrainFeatureRegistry';
 import Tile from '@civ-clone/core-world/Tile';
@@ -194,6 +197,37 @@ describe('player:pick-start-tile', (): void => {
     });
   });
 
+  it('should never pick a square a `StartTileAllowed` rule rules out', async (): Promise<void> => {
+    const { world } = await setUp(),
+      ruleRegistry = new RuleRegistry(),
+      site = (random: number): Tile | undefined =>
+        pickSite({
+          width: world.width(),
+          height: world.height(),
+          landMasses: world.landMasses(),
+          away: [],
+          goodyHutRegistry: new GoodyHutRegistry(),
+          terrainFeatureRegistry: new TerrainFeatureRegistry(),
+          randomNumberGenerator: () => random,
+          ruleRegistry,
+        });
+
+    ruleRegistry.register(
+      new StartTileAllowed(
+        new Criterion((tile: Tile): boolean => tile.x() !== 5),
+        new Effect((): boolean => false)
+      )
+    );
+
+    randomValues.forEach((random) => expect(site(random)!.x()).to.equal(5));
+
+    ruleRegistry.register(
+      new StartTileAllowed(new Effect((): boolean => false))
+    );
+
+    expect(site(0)).to.equal(undefined);
+  });
+
   // civ-clone/web-renderer#1756: a continent's room is counted away from the map's outer 2 columns and rows, as
   //  v474.05's `score_sites` counts it.
   it("should leave the map's outer squares out of a continent's room", async (): Promise<void> => {
@@ -295,15 +329,27 @@ describe('player:pick-start-tile', (): void => {
   });
 
   describe('on the Earth', (): void => {
-    const pickOn = (world: World, engine: Engine): Tile | undefined => {
+    const pickOn = (
+      world: World,
+      engine: Engine,
+      rules: RuleRegistry = new RuleRegistry()
+    ): Tile | undefined => {
       const ruleRegistry = new RuleRegistry(),
-        rules = new RuleRegistry(),
         player = new Player(ruleRegistry),
         [startTile] = earthStartTileRegistryInstance.entries(),
         CivilizationType = startTile.civilizationType();
 
       player.setCivilization(new CivilizationType());
-      rules.register(...pickStartTile(undefined, engine, () => 0));
+      rules.register(
+        ...pickStartTile(
+          undefined,
+          engine,
+          () => 0,
+          undefined,
+          undefined,
+          rules
+        )
+      );
 
       const [tile] = rules.process(PickStartTile, world, player, []);
 
@@ -322,6 +368,29 @@ describe('player:pick-start-tile', (): void => {
       expect(pickOn(world, new Engine())).equal(
         startTile.startTileForMap(world)
       );
+    });
+
+    it("starts a civilization away from its own square when an add-on's `StartTileAllowed` rules rule it out", async (): Promise<void> => {
+      const world = await new World(
+          new Earth(),
+          new RuleRegistry(),
+          new LandMassRegistry()
+        ).build(),
+        [startTile] = earthStartTileRegistryInstance.entries(),
+        own = startTile.startTileForMap(world),
+        rules = new RuleRegistry();
+
+      rules.register(
+        new StartTileAllowed(
+          new Criterion((tile: Tile): boolean => tile === own),
+          new Effect((): boolean => false)
+        )
+      );
+
+      const picked = pickOn(world, new Engine(), rules);
+
+      expect(picked instanceof Tile, 'a square was picked').to.be.true;
+      expect(picked === own, 'its own square was picked').to.be.false;
     });
 
     it("starts a civilization on its own hex on Civilization V's Earth, or away from the others' when it has none there", async (): Promise<void> => {

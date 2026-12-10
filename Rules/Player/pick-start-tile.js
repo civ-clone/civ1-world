@@ -5,6 +5,7 @@ const EarthStartTileRegistry_1 = require("@civ-clone/civ1-earth-generator/EarthS
 const Engine_1 = require("@civ-clone/core-engine/Engine");
 const GoodyHutRegistry_1 = require("@civ-clone/core-goody-hut/GoodyHutRegistry");
 const Terrains_1 = require("../../Terrains");
+const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const TerrainFeatureRegistry_1 = require("@civ-clone/core-terrain-feature/TerrainFeatureRegistry");
 const EarthStartTile_1 = require("@civ-clone/civ1-earth-generator/EarthStartTile");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
@@ -12,6 +13,7 @@ const PickStartTile_1 = require("@civ-clone/core-world-generator/Rules/PickStart
 const civ1Distance_1 = require("../../lib/civ1Distance");
 const earth_1 = require("../../lib/earth");
 const siteValue_1 = require("../../lib/siteValue");
+const StartTileAllowed_1 = require("@civ-clone/core-world-generator/Rules/StartTileAllowed");
 const core_random_1 = require("@civ-clone/core-random");
 // v474.05 only starts a civilization on a continent with at least this many
 // Grassland, Plains or River tiles.
@@ -21,11 +23,13 @@ const isStartTerrain = (tile) => [Terrains_1.Grassland, Terrains_1.Plains, Terra
  * Where a civilization is put, as v474.05 looks for it (civd `NEWGAME.C` ~238, `init_civ`, the one loop for a start and
  * for a civilization coming back): a square of land with no hut, worth at least 12 as a city site (`lib/siteValue`), at
  * least 10 from every square of `away`, on a continent with `room` Grassland, Plains or River squares, and away from
- * the map's edges. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
+ * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows: an add-on's rules keep a
+ * player off a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and
+ * the room by 1 every 64.
  * Here each step is tried in turn, choosing at random among the squares that pass (civ-clone/web-renderer#289).
  * `undefined` when no square passes even the last step.
  */
-const pickSite = ({ width, height, landMasses, away, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator, room: roomAsked = exports.minimumBuildableTiles, excludes = () => false, }) => {
+const pickSite = ({ width, height, landMasses, away, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator, room: roomAsked = exports.minimumBuildableTiles, excludes = () => false, ruleRegistry = RuleRegistry_1.instance, }) => {
     // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
     //  this map.
     const xMargin = Math.floor((width * 8) / 80), yMargin = Math.floor((height * 8) / 50), huts = new Set(goodyHutRegistry.entries().map((goodyHut) => goodyHut.tile())), 
@@ -52,7 +56,8 @@ const pickSite = ({ width, height, landMasses, away, goodyHutRegistry, terrainFe
         !huts.has(tile) &&
         // Never on one of them, which v474.05 would take once the distance it asks for reaches 0.
         !away.includes(tile) &&
-        !excludes(tile, landMass)), values = new Map(land.map(([tile]) => [
+        !excludes(tile, landMass) &&
+        (0, StartTileAllowed_1.startTileAllowed)(tile, ruleRegistry)), values = new Map(land.map(([tile]) => [
         tile,
         (0, siteValue_1.default)(tile, terrainFeatureRegistry),
     ])), nearest = new Map(land.map(([tile]) => [
@@ -80,7 +85,7 @@ exports.pickSite = pickSite;
  * with 32 Grassland, Plains or River squares. `undefined` when no square passes even the last step: no land away from
  * the edges, with no hut and no start on it, on a continent with any Grassland, Plains or River.
  */
-const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator) => (0, exports.pickSite)({
+const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator, ruleRegistry = RuleRegistry_1.instance) => (0, exports.pickSite)({
     width: world.width(),
     height: world.height(),
     landMasses: world.landMasses(),
@@ -88,31 +93,38 @@ const pickStartTile = (world, usedStartSquares, goodyHutRegistry, terrainFeature
     goodyHutRegistry,
     terrainFeatureRegistry,
     randomNumberGenerator,
+    ruleRegistry,
 });
 exports.pickStartTile = pickStartTile;
 // The worlds start squares have been looked for on: the client shows that it's happening (`world:generate-start-tiles`)
 //  once per world.
 const announced = new WeakSet();
-const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, engine = Engine_1.instance, randomNumberGenerator = core_random_1.instance, goodyHutRegistry = GoodyHutRegistry_1.instance, terrainFeatureRegistry = TerrainFeatureRegistry_1.instance) => [
+const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, engine = Engine_1.instance, randomNumberGenerator = core_random_1.instance, goodyHutRegistry = GoodyHutRegistry_1.instance, terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance) => [
     new PickStartTile_1.default(new Effect_1.default((world, player, usedStartSquares) => {
         if ((0, earth_1.default)(world)) {
+            let start = null;
             try {
-                return earthStartTileRegistry.getStartTileByCivilizationAndWorld(player.civilization().sourceClass(), world);
+                start = earthStartTileRegistry.getStartTileByCivilizationAndWorld(player.civilization().sourceClass(), world);
             }
             catch (e) {
                 // TODO: The Civilization isn't registered, this might pose problems if the random selection are fixed start
                 //  tiles, ideally we'd defer this selection until other `Player`s have picked.
-                // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
-                usedStartSquares.push(...earthStartTileRegistry
-                    .entries()
-                    .map((startTile) => startTile instanceof EarthStartTile_1.default
-                    ? startTile.startTileForMapOrNull(world)
-                    : // Another kind knows only the square map's start.
-                        world.topologyId() === 'square'
-                            ? startTile.startTileForMap(world)
-                            : null)
-                    .filter((tile) => tile !== null));
             }
+            // The map's start, unless an add-on's `StartTileAllowed` rules rule it out: then that civilization is placed as
+            //  one without a start of its own is.
+            if (start !== null && (0, StartTileAllowed_1.startTileAllowed)(start, ruleRegistry)) {
+                return start;
+            }
+            // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
+            usedStartSquares.push(...earthStartTileRegistry
+                .entries()
+                .map((startTile) => startTile instanceof EarthStartTile_1.default
+                ? startTile.startTileForMapOrNull(world)
+                : // Another kind knows only the square map's start.
+                    world.topologyId() === 'square'
+                        ? startTile.startTileForMap(world)
+                        : null)
+                .filter((tile) => tile !== null));
         }
         if (!announced.has(world)) {
             announced.add(world);
@@ -120,7 +132,7 @@ const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, en
         }
         // core-world-generator's rule is typed for a `Tile`. With none, the game's `seatPlayers` stops with "Not enough
         //  `startingSquare`s", as it did when the old picker found none.
-        return (0, exports.pickStartTile)(world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator);
+        return (0, exports.pickStartTile)(world, usedStartSquares, goodyHutRegistry, terrainFeatureRegistry, randomNumberGenerator, ruleRegistry);
     })),
 ];
 exports.getRules = getRules;
