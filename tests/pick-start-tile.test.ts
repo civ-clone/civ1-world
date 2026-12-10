@@ -11,6 +11,9 @@ import Loader from '@civ-clone/simple-world-generator/tests/lib/Loader';
 import Player from '@civ-clone/core-player/Player';
 import PickStartTile from '@civ-clone/core-world-generator/Rules/PickStartTile';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
+import StartTileAllowed from '@civ-clone/core-world-generator/Rules/StartTileAllowed';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import TerrainFeatureRegistry from '@civ-clone/core-terrain-feature/TerrainFeatureRegistry';
 import Tile from '@civ-clone/core-world/Tile';
@@ -192,6 +195,37 @@ describe('player:pick-start-tile', (): void => {
       // So much more that 2,000 tries, which relax it by 31, never come down to 40: nowhere.
       expect(site(random, { room: 72 })).to.equal(undefined);
     });
+  });
+
+  it('should never pick a square a `StartTileAllowed` rule rules out', async (): Promise<void> => {
+    const { world } = await setUp(),
+      ruleRegistry = new RuleRegistry(),
+      site = (random: number): Tile | undefined =>
+        pickSite({
+          width: world.width(),
+          height: world.height(),
+          landMasses: world.landMasses(),
+          away: [],
+          goodyHutRegistry: new GoodyHutRegistry(),
+          terrainFeatureRegistry: new TerrainFeatureRegistry(),
+          randomNumberGenerator: () => random,
+          ruleRegistry,
+        });
+
+    ruleRegistry.register(
+      new StartTileAllowed(
+        new Criterion((tile: Tile): boolean => tile.x() !== 5),
+        new Effect((): boolean => false)
+      )
+    );
+
+    randomValues.forEach((random) => expect(site(random)!.x()).to.equal(5));
+
+    ruleRegistry.register(
+      new StartTileAllowed(new Effect((): boolean => false))
+    );
+
+    expect(site(0)).to.equal(undefined);
   });
 
   // civ-clone/web-renderer#1756: a continent's room is counted away from the map's outer 2 columns and rows, as

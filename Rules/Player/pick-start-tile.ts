@@ -12,6 +12,10 @@ import {
 } from '@civ-clone/core-goody-hut/GoodyHutRegistry';
 import { Grassland, Plains, River } from '../../Terrains';
 import {
+  RuleRegistry,
+  instance as ruleRegistryInstance,
+} from '@civ-clone/core-rule/RuleRegistry';
+import {
   TerrainFeatureRegistry,
   instance as terrainFeatureRegistryInstance,
 } from '@civ-clone/core-terrain-feature/TerrainFeatureRegistry';
@@ -25,6 +29,7 @@ import World from '@civ-clone/core-world/World';
 import civ1Distance from '../../lib/civ1Distance';
 import isEarth from '../../lib/earth';
 import siteValue from '../../lib/siteValue';
+import { startTileAllowed } from '@civ-clone/core-world-generator/Rules/StartTileAllowed';
 import { instance as rngInstance } from '@civ-clone/core-random';
 
 // v474.05 only starts a civilization on a continent with at least this many
@@ -49,13 +54,16 @@ export type SiteOptions = {
   room?: number;
   // Squares that are never taken, whatever else they have.
   excludes?: (tile: Tile, landMass: LandMass) => boolean;
+  // Asked whether a square may be started on (core-world-generator's `StartTileAllowed`): the shared one unless given.
+  ruleRegistry?: RuleRegistry;
 };
 
 /**
  * Where a civilization is put, as v474.05 looks for it (civd `NEWGAME.C` ~238, `init_civ`, the one loop for a start and
  * for a civilization coming back): a square of land with no hut, worth at least 12 as a city site (`lib/siteValue`), at
  * least 10 from every square of `away`, on a continent with `room` Grassland, Plains or River squares, and away from
- * the map's edges. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
+ * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows, as an add-on's keep a player off
+ * a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
  * Here each step is tried in turn, choosing at random among the squares that pass (civ-clone/web-renderer#289).
  * `undefined` when no square passes even the last step.
  */
@@ -69,6 +77,7 @@ export const pickSite = ({
   randomNumberGenerator,
   room: roomAsked = minimumBuildableTiles,
   excludes = (): boolean => false,
+  ruleRegistry = ruleRegistryInstance,
 }: SiteOptions): Tile | undefined => {
   // v474.05 tries x 8-71 of its 80 columns and y 8-41 of its 50 rows: never within 8 squares of an edge. Scaled to
   //  this map.
@@ -112,7 +121,8 @@ export const pickSite = ({
           !huts.has(tile) &&
           // Never on one of them, which v474.05 would take once the distance it asks for reaches 0.
           !away.includes(tile) &&
-          !excludes(tile, landMass)
+          !excludes(tile, landMass) &&
+          startTileAllowed(tile, ruleRegistry)
       ),
     values = new Map<Tile, number>(
       land.map(([tile]): [Tile, number] => [
@@ -164,7 +174,8 @@ export const pickStartTile = (
   usedStartSquares: Tile[],
   goodyHutRegistry: GoodyHutRegistry,
   terrainFeatureRegistry: TerrainFeatureRegistry,
-  randomNumberGenerator: () => number
+  randomNumberGenerator: () => number,
+  ruleRegistry: RuleRegistry = ruleRegistryInstance
 ): Tile | undefined =>
   pickSite({
     width: world.width(),
@@ -174,6 +185,7 @@ export const pickStartTile = (
     goodyHutRegistry,
     terrainFeatureRegistry,
     randomNumberGenerator,
+    ruleRegistry,
   });
 
 // The worlds start squares have been looked for on: the client shows that it's happening (`world:generate-start-tiles`)
@@ -185,7 +197,8 @@ export const getRules = (
   engine: Engine = engineInstance,
   randomNumberGenerator: () => number = rngInstance,
   goodyHutRegistry: GoodyHutRegistry = goodyHutRegistryInstance,
-  terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance
+  terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance,
+  ruleRegistry: RuleRegistry = ruleRegistryInstance
 ): PickStartTile[] => [
   new PickStartTile(
     new Effect((world: World, player: Player, usedStartSquares: Tile[]) => {
@@ -227,7 +240,8 @@ export const getRules = (
         usedStartSquares,
         goodyHutRegistry,
         terrainFeatureRegistry,
-        randomNumberGenerator
+        randomNumberGenerator,
+        ruleRegistry
       ) as Tile;
     })
   ),
