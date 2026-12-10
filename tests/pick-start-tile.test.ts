@@ -389,8 +389,8 @@ describe('player:pick-start-tile', (): void => {
 
       const picked = pickOn(world, new Engine(), rules);
 
-      expect(picked).to.be.instanceOf(Tile);
-      expect(picked).not.equal(own);
+      expect(picked instanceof Tile, 'a square was picked').to.be.true;
+      expect(picked === own, 'its own square was picked').to.be.false;
     });
 
     it("starts a civilization on its own hex on Civilization V's Earth, or away from the others' when it has none there", async (): Promise<void> => {
