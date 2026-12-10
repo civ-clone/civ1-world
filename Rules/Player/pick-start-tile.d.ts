@@ -24,8 +24,9 @@ export type SiteOptions = {
  * Where a civilization is put, as v474.05 looks for it (civd `NEWGAME.C` ~238, `init_civ`, the one loop for a start and
  * for a civilization coming back): a square of land with no hut, worth at least 12 as a city site (`lib/siteValue`), at
  * least 10 from every square of `away`, on a continent with `room` Grassland, Plains or River squares, and away from
- * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows, as an add-on's keep a player off
- * a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
+ * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows: an add-on's rules keep a
+ * player off a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and
+ * the room by 1 every 64.
  * Here each step is tried in turn, choosing at random among the squares that pass (civ-clone/web-renderer#289).
  * `undefined` when no square passes even the last step.
  */

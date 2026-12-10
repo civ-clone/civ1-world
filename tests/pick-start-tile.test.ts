@@ -329,15 +329,27 @@ describe('player:pick-start-tile', (): void => {
   });
 
   describe('on the Earth', (): void => {
-    const pickOn = (world: World, engine: Engine): Tile | undefined => {
+    const pickOn = (
+      world: World,
+      engine: Engine,
+      rules: RuleRegistry = new RuleRegistry()
+    ): Tile | undefined => {
       const ruleRegistry = new RuleRegistry(),
-        rules = new RuleRegistry(),
         player = new Player(ruleRegistry),
         [startTile] = earthStartTileRegistryInstance.entries(),
         CivilizationType = startTile.civilizationType();
 
       player.setCivilization(new CivilizationType());
-      rules.register(...pickStartTile(undefined, engine, () => 0));
+      rules.register(
+        ...pickStartTile(
+          undefined,
+          engine,
+          () => 0,
+          undefined,
+          undefined,
+          rules
+        )
+      );
 
       const [tile] = rules.process(PickStartTile, world, player, []);
 
@@ -356,6 +368,29 @@ describe('player:pick-start-tile', (): void => {
       expect(pickOn(world, new Engine())).equal(
         startTile.startTileForMap(world)
       );
+    });
+
+    it("starts a civilization away from its own square when an add-on's `StartTileAllowed` rules rule it out", async (): Promise<void> => {
+      const world = await new World(
+          new Earth(),
+          new RuleRegistry(),
+          new LandMassRegistry()
+        ).build(),
+        [startTile] = earthStartTileRegistryInstance.entries(),
+        own = startTile.startTileForMap(world),
+        rules = new RuleRegistry();
+
+      rules.register(
+        new StartTileAllowed(
+          new Criterion((tile: Tile): boolean => tile === own),
+          new Effect((): boolean => false)
+        )
+      );
+
+      const picked = pickOn(world, new Engine(), rules);
+
+      expect(picked).to.be.instanceOf(Tile);
+      expect(picked).not.equal(own);
     });
 
     it("starts a civilization on its own hex on Civilization V's Earth, or away from the others' when it has none there", async (): Promise<void> => {

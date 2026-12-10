@@ -23,8 +23,9 @@ const isStartTerrain = (tile) => [Terrains_1.Grassland, Terrains_1.Plains, Terra
  * Where a civilization is put, as v474.05 looks for it (civd `NEWGAME.C` ~238, `init_civ`, the one loop for a start and
  * for a civilization coming back): a square of land with no hut, worth at least 12 as a city site (`lib/siteValue`), at
  * least 10 from every square of `away`, on a continent with `room` Grassland, Plains or River squares, and away from
- * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows, as an add-on's keep a player off
- * a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and the room by 1 every 64.
+ * the map's edges, and that every `StartTileAllowed` rule (core-world-generator) allows: an add-on's rules keep a
+ * player off a square it puts something on. Its 2,000 random tries relax the site by 1 every 32, and the distance and
+ * the room by 1 every 64.
  * Here each step is tried in turn, choosing at random among the squares that pass (civ-clone/web-renderer#289).
  * `undefined` when no square passes even the last step.
  */
@@ -101,23 +102,29 @@ const announced = new WeakSet();
 const getRules = (earthStartTileRegistry = EarthStartTileRegistry_1.instance, engine = Engine_1.instance, randomNumberGenerator = core_random_1.instance, goodyHutRegistry = GoodyHutRegistry_1.instance, terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance) => [
     new PickStartTile_1.default(new Effect_1.default((world, player, usedStartSquares) => {
         if ((0, earth_1.default)(world)) {
+            let start = null;
             try {
-                return earthStartTileRegistry.getStartTileByCivilizationAndWorld(player.civilization().sourceClass(), world);
+                start = earthStartTileRegistry.getStartTileByCivilizationAndWorld(player.civilization().sourceClass(), world);
             }
             catch (e) {
                 // TODO: The Civilization isn't registered, this might pose problems if the random selection are fixed start
                 //  tiles, ideally we'd defer this selection until other `Player`s have picked.
-                // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
-                usedStartSquares.push(...earthStartTileRegistry
-                    .entries()
-                    .map((startTile) => startTile instanceof EarthStartTile_1.default
-                    ? startTile.startTileForMapOrNull(world)
-                    : // Another kind knows only the square map's start.
-                        world.topologyId() === 'square'
-                            ? startTile.startTileForMap(world)
-                            : null)
-                    .filter((tile) => tile !== null));
             }
+            // The map's start, unless an add-on's `StartTileAllowed` rules rule it out: then that civilization is placed as
+            //  one without a start of its own is.
+            if (start !== null && (0, StartTileAllowed_1.startTileAllowed)(start, ruleRegistry)) {
+                return start;
+            }
+            // The start tiles the other civilizations have on this map: off the square grid, not every one has one.
+            usedStartSquares.push(...earthStartTileRegistry
+                .entries()
+                .map((startTile) => startTile instanceof EarthStartTile_1.default
+                ? startTile.startTileForMapOrNull(world)
+                : // Another kind knows only the square map's start.
+                    world.topologyId() === 'square'
+                        ? startTile.startTileForMap(world)
+                        : null)
+                .filter((tile) => tile !== null));
         }
         if (!announced.has(world)) {
             announced.add(world);
