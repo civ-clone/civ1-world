@@ -45,7 +45,8 @@ export const register = (game: Game): void => {
       game.players,
       game.tileImprovements,
       game.rules,
-      game.rng
+      game.rng,
+      game.engine
     ),
     ...tileYield(game.tileImprovements, game.terrainFeatures),
     ...turnGlobalWarming(

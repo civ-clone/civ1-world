@@ -8,6 +8,10 @@ import {
 } from '../../Terrains';
 import { Game, Gems, Horse, Oasis, Oil, Shield } from '../../TerrainFeatures';
 import {
+  Engine,
+  instance as engineInstance,
+} from '@civ-clone/core-engine/Engine';
+import {
   PlayerRegistry,
   instance as playerRegistryInstance,
 } from '@civ-clone/core-player/PlayerRegistry';
@@ -55,6 +59,7 @@ export const CLEAR_IRRIGATION_AND_MINE =
 export const PATTERNED_TERRAIN_CHANGED =
   'civ1-world:terrain-changed/patterned-features';
 export const CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
+export const EMIT = 'civ1-world:terrain-changed/emit';
 
 // The changes global warming makes that no unit does, and the special each new terrain has for a square that had one.
 //  Forest to Plains is a unit's change too (`FOREST_TO_PLAINS`).
@@ -229,14 +234,15 @@ export const getRandomFeatureRules = (
 /**
  * What a square's terrain change does in v474.05: its features are the ones its position gives the new terrain
  * (`PATTERNED_TERRAIN_CHANGED`, civ-clone/web-renderer#1307), its Irrigation and Mine go where Settlers changed it, and
- * its yields are worked out again.
+ * its yields are worked out again. Then `tile:terrain-changed` is emitted with the square and both terrains.
  */
 export const getRules = (
   terrainFeatureRegistry: TerrainFeatureRegistry = terrainFeatureRegistryInstance,
   playerRegistry: PlayerRegistry = playerRegistryInstance,
   tileImprovementRegistry: TileImprovementRegistry = tileImprovementRegistryInstance,
   ruleRegistry: RuleRegistry = ruleRegistryInstance,
-  randomNumberGenerator: () => number = rngInstance
+  randomNumberGenerator: () => number = rngInstance,
+  engine: Engine = engineInstance
 ): TerrainChanged[] => [
   // Whatever the change, the square's features are the ones its position gives the new terrain, as v474.05 works
   //  them out from where the square is rather than keeping them: a special the square has follows it onto the new
@@ -315,6 +321,14 @@ export const getRules = (
       playerRegistry.forEach((player: Player): void =>
         tile.clearYieldCache(player)
       );
+    })
+  ),
+  // Says so, as a tile improvement's rules do: nothing else tells the renderer that the square has changed
+  //  (civ-clone/web-renderer#645). Last, so whoever hears it finds the square as it is now.
+  new TerrainChanged(
+    EMIT,
+    new Effect((tile: Tile, from: Terrain, to: Terrain): void => {
+      engine.emit('tile:terrain-changed', tile, from, to);
     })
   ),
 ];

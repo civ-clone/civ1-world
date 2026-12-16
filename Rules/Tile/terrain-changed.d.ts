@@ -1,3 +1,4 @@
+import { Engine } from '@civ-clone/core-engine/Engine';
 import { PlayerRegistry } from '@civ-clone/core-player/PlayerRegistry';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { TileImprovementRegistry } from '@civ-clone/core-tile-improvement/TileImprovementRegistry';
@@ -14,6 +15,7 @@ export declare const PATTERNED_TERRAIN_CHANGED =
   'civ1-world:terrain-changed/patterned-features';
 export declare const CLEAR_YIELD_CACHE =
   'civ1-world:terrain-changed/clear-yield-cache';
+export declare const EMIT = 'civ1-world:terrain-changed/emit';
 /**
  * What a square's features become when a unit converts its terrain, with special resources placed at random
  * (civ1-enhanced's set): civ1-world doesn't register these, as v474.05 works a square's features out from where it is
@@ -34,13 +36,14 @@ export declare const getRandomFeatureRules: (
 /**
  * What a square's terrain change does in v474.05: its features are the ones its position gives the new terrain
  * (`PATTERNED_TERRAIN_CHANGED`, civ-clone/web-renderer#1307), its Irrigation and Mine go where Settlers changed it, and
- * its yields are worked out again.
+ * its yields are worked out again. Then `tile:terrain-changed` is emitted with the square and both terrains.
  */
 export declare const getRules: (
   terrainFeatureRegistry?: TerrainFeatureRegistry,
   playerRegistry?: PlayerRegistry,
   tileImprovementRegistry?: TileImprovementRegistry,
   ruleRegistry?: RuleRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  engine?: Engine
 ) => TerrainChanged[];
 export default getRules;

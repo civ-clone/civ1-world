@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRules = exports.getRandomFeatureRules = exports.CLEAR_YIELD_CACHE = exports.PATTERNED_TERRAIN_CHANGED = exports.CLEAR_IRRIGATION_AND_MINE = exports.WARMED = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
+exports.getRules = exports.getRandomFeatureRules = exports.EMIT = exports.CLEAR_YIELD_CACHE = exports.PATTERNED_TERRAIN_CHANGED = exports.CLEAR_IRRIGATION_AND_MINE = exports.WARMED = exports.TO_GRASSLAND = exports.TO_FOREST = exports.FOREST_TO_PLAINS = void 0;
 const Terrains_1 = require("../../Terrains");
 const TerrainFeatures_1 = require("../../TerrainFeatures");
+const Engine_1 = require("@civ-clone/core-engine/Engine");
 const PlayerRegistry_1 = require("@civ-clone/core-player/PlayerRegistry");
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const TileImprovementRegistry_1 = require("@civ-clone/core-tile-improvement/TileImprovementRegistry");
@@ -26,6 +27,7 @@ exports.WARMED = 'civ1-world:terrain-changed/warmed';
 exports.CLEAR_IRRIGATION_AND_MINE = 'civ1-world:terrain-changed/clear-irrigation-and-mine';
 exports.PATTERNED_TERRAIN_CHANGED = 'civ1-world:terrain-changed/patterned-features';
 exports.CLEAR_YIELD_CACHE = 'civ1-world:terrain-changed/clear-yield-cache';
+exports.EMIT = 'civ1-world:terrain-changed/emit';
 // The changes global warming makes that no unit does, and the special each new terrain has for a square that had one.
 //  Forest to Plains is a unit's change too (`FOREST_TO_PLAINS`).
 const warmedSpecials = [
@@ -107,9 +109,9 @@ exports.getRandomFeatureRules = getRandomFeatureRules;
 /**
  * What a square's terrain change does in v474.05: its features are the ones its position gives the new terrain
  * (`PATTERNED_TERRAIN_CHANGED`, civ-clone/web-renderer#1307), its Irrigation and Mine go where Settlers changed it, and
- * its yields are worked out again.
+ * its yields are worked out again. Then `tile:terrain-changed` is emitted with the square and both terrains.
  */
-const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, playerRegistry = PlayerRegistry_1.instance, tileImprovementRegistry = TileImprovementRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance, randomNumberGenerator = core_random_1.instance) => [
+const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, playerRegistry = PlayerRegistry_1.instance, tileImprovementRegistry = TileImprovementRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance, randomNumberGenerator = core_random_1.instance, engine = Engine_1.instance) => [
     // Whatever the change, the square's features are the ones its position gives the new terrain, as v474.05 works
     //  them out from where the square is rather than keeping them: a special the square has follows it onto the new
     //  terrain, even one a Grassland or River didn't show, and a Grassland's Shield is the square's own. Anything the
@@ -143,6 +145,11 @@ const getRules = (terrainFeatureRegistry = TerrainFeatureRegistry_1.instance, pl
     new TerrainChanged_1.default(exports.CLEAR_YIELD_CACHE, new Effect_1.default((tile) => {
         tile.clearYieldCache(null);
         playerRegistry.forEach((player) => tile.clearYieldCache(player));
+    })),
+    // Says so, as a tile improvement's rules do: nothing else tells the renderer that the square has changed
+    //  (civ-clone/web-renderer#645). Last, so whoever hears it finds the square as it is now.
+    new TerrainChanged_1.default(exports.EMIT, new Effect_1.default((tile, from, to) => {
+        engine.emit('tile:terrain-changed', tile, from, to);
     })),
 ];
 exports.getRules = getRules;

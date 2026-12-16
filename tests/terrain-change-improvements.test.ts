@@ -1,5 +1,7 @@
 import { Desert, Forest, Grassland, Jungle, Plains, Swamp } from '../Terrains';
 import { Irrigation, Mine, Road } from '../TileImprovements';
+import Engine from '@civ-clone/core-engine/Engine';
+import { Food } from '../Yields';
 import PlayerRegistry from '@civ-clone/core-player/PlayerRegistry';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -10,6 +12,7 @@ import TileImprovementRegistry from '@civ-clone/core-tile-improvement/TileImprov
 import World from '@civ-clone/core-world/World';
 import { expect } from 'chai';
 import removed from '../Rules/TileImprovement/removed';
+import tileYield from '../Rules/Tile/yield';
 import terrainChanged from '../Rules/Tile/terrain-changed';
 
 // civ-clone/web-renderer#1112: Settlers changing a square's terrain take off its Irrigation and Mine, as v474.05 (civd
@@ -88,5 +91,70 @@ describe('terrain-changed: Irrigation and Mine', (): void => {
 
   it('should keep them when the terrain changes otherwise', (): void => {
     expect(change(Plains, Desert).kept).eql([Irrigation, Mine, Road]);
+  });
+});
+
+// civ-clone/web-renderer#645: the renderer is told, and finds the square as it is now.
+describe('terrain-changed: event', (): void => {
+  it('should emit tile:terrain-changed once, with both terrains, after the yields are worked out again', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      terrainFeatureRegistry = new TerrainFeatureRegistry(),
+      tileImprovementRegistry = new TileImprovementRegistry(),
+      engine = new Engine(),
+      from = new Forest(),
+      to = new Grassland(),
+      tile = new Tile(
+        0,
+        0,
+        from,
+        {
+          height: (): number => 50,
+          seed: (): number => 0,
+        } as unknown as World,
+        ruleRegistry
+      ),
+      food = (): number =>
+        tile
+          .yields()
+          .filter((tileYield) => tileYield instanceof Food)
+          .reduce((total, tileYield) => total + tileYield.value(), 0),
+      heard: [Tile, Terrain, Terrain, number][] = [];
+
+    ruleRegistry.register(
+      ...tileYield(tileImprovementRegistry, terrainFeatureRegistry),
+      ...terrainChanged(
+        terrainFeatureRegistry,
+        new PlayerRegistry(),
+        tileImprovementRegistry,
+        ruleRegistry,
+        undefined,
+        engine
+      )
+    );
+
+    const before = food();
+
+    engine.on(
+      'tile:terrain-changed',
+      (changed: Tile, was: Terrain, is: Terrain): void => {
+        heard.push([changed, was, is, food()]);
+      }
+    );
+
+    tile.setTerrain(to);
+    // The terrain it already has: no change, and nothing said.
+    tile.setTerrain(to);
+
+    expect(heard).to.have.length(1);
+
+    const [[changed, was, is, after]] = heard;
+
+    expect([changed === tile, was === from, is === to]).to.deep.equal([
+      true,
+      true,
+      true,
+    ]);
+    expect(after).to.not.equal(before);
+    expect(after).to.equal(food());
   });
 });
